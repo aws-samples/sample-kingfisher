@@ -6,7 +6,7 @@ import {
   Popconfirm, Drawer, Divider, Empty, Typography, Card, notification,
 } from "antd";
 // 批准「发布到环境」后给出「切到 {toEnv} 查看」(用户 2026-10-19 批准 4 次都不知道去哪看)
-import { gotoEnvResource } from "@/components/common/PromoteButton";
+import { gotoEnvResource } from "@/lib/env/goto-env-resource";
 import type { ResourceType } from "@/lib/versions/version-service";
 import { PlusOutlined, AppstoreOutlined, TeamOutlined, DeleteOutlined, BellOutlined, LoadingOutlined } from "@ant-design/icons";
 import { setActiveProject } from "@/lib/projects/active";
@@ -205,14 +205,38 @@ export default function ProjectsPage() {
     return true;
   };
 
-  const handleDecide = async (approvalId: string, decision: "approve" | "reject") => {
+  // 处理一张「发布到环境」的申请时,升级前留下的同对象同环境重复申请会随之关闭 ⇒ 告诉审批人,免得回头找不到那几张
+  const noteClosedDuplicates = (resp: any) => {
+    const n = Array.isArray(resp?.data?.closedDuplicates) ? resp.data.closedDuplicates.length : 0;
+    if (n > 0) message.info(t("同一个对象发布到同一环境的另外 {n} 张重复申请已随之关闭", { n }));
+  };
+
+  // 「发布到环境」的申请在待审批期间可以被申请人换成新内容:下结论时把这一页显示的那一版的内容指纹带上,
+  //   服务端发现它已经不是这一版 ⇒ 拒绝并请审批人刷新(批准的必须是看到的那一版)。别的类型的申请不带。
+  const seenContent = (a: Approval) =>
+    a.type === "deploy" && typeof a.payload?.contentHash === "string" && a.payload.contentHash ? { seenContentHash: a.payload.contentHash as string } : {};
+
+  const handleDecide = async (a: Approval, decision: "approve" | "reject") => {
+    const approvalId = a.approvalId;
     const res = await fetch(`/api/approvals/${approvalId}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision, ...seenContent(a) }),
     });
     const d = await res.json();
-    if (!d?.success) { message.error(d?.error?.message || t("操作失败")); return; }
+    // 失败也刷新:这张单可能刚被别人处理过或被申请人撤回 / 更新过,页面要跟上
+    if (!d?.success) { message.error(d?.error?.message || t("操作失败")); refreshDrawer(); fetchInbox(); return; }
     if (!(decision === "approve" && notifyPromoted(d))) message.success(decision === "approve" ? t("已批准") : t("已驳回"));
+    noteClosedDuplicates(d);
     refreshDrawer(); fetchInbox();
+  };
+
+  // 申请时间(UTC,到分钟):同一张单被申请人更新过时,这里是最后一次更新的时间
+  const requestedAtText = (a: Approval) => (a.requestedAt ? `${String(a.requestedAt).slice(0, 16).replace("T", " ")} UTC` : "");
+
+  // 「发布到环境」的申请:发布谁、到哪个环境、申请的是第几版(升级前建的申请没有记版本)
+  const deployApprovalText = (a: Approval) => {
+    const pl = a.payload || {};
+    const what = t("发布 {name} 到 {toEnv}", { name: pl.name || pl.resourceType || "", toEnv: pl.toEnv });
+    return typeof pl.sourceVersion === "number" ? t("{what}(第 {n} 版)", { what, n: pl.sourceVersion }) : what;
   };
 
   // 审批项的可读标签（与抽屉内一致），供全局收件箱复用。
@@ -221,7 +245,7 @@ export default function ProjectsPage() {
     a.type === "exec-env-delete"
       ? t("删除执行环境 {tid}({region})", { tid: String(a.payload?.targetId ?? ""), region: String(a.payload?.region ?? "") })
       : a.type === "deploy"
-      ? t("晋升 {name} → {toEnv}", { name: a.payload?.name || a.payload?.resourceType || "", toEnv: a.payload?.toEnv })
+      ? deployApprovalText(a)
       : a.type === "data-access"
       ? t("申请访问数据表 {table}", { table: String(a.payload?.fqn || "").split(".").pop() || a.payload?.fqn })
       // prod 环境的数据目录建表 / 改表审批(payload 由 lib/governance/catalog-ddl.ts 定形)
@@ -318,7 +342,7 @@ export default function ProjectsPage() {
           title={<span><BellOutlined style={{ color: "#e0a23c" }} /> {t("待我审批（{n}）", { n: inbox.length })}</span>}
           styles={{ header: { minHeight: 40 } }}
         >
-          <Text type="secondary" style={{ fontSize: 12 }}>{t("你可决策的项目下的待处理审批：晋升发布 / 加入项目 / 数据访问 / 删除执行环境(仅平台管理员)。")}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>{t("你可决策的项目下的待处理审批：发布到环境 / 加入项目 / 数据访问 / 删除执行环境(仅平台管理员)。")}</Text>
           <div style={{ marginTop: 8 }}>
             {inbox.map((a) => {
               const proj = projects.find((p) => p.projectId === a.projectId);
@@ -328,12 +352,12 @@ export default function ProjectsPage() {
               return (
                 <div key={a.approvalId} style={{ padding: "10px 4px", borderBottom: "1px solid #163243" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <Tag color={a.type === "exec-env-delete" ? "red" : a.type === "deploy" ? "purple" : a.type === "data-access" ? "volcano" : a.type === "ddl" ? "cyan" : "blue"}>{a.type === "exec-env-delete" ? t("删除执行环境") : a.type === "deploy" ? t("晋升") : a.type === "data-access" ? t("数据访问") : a.type === "ddl" ? t("建表 / 改表") : t("入组")}</Tag>
-                  <span style={{ flex: 1 }}>{approvalLabel(a)}</span>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{a.requestedBy} · {proj ? projectDisplayName(proj.name, proj.projectId, t) : a.projectId}</Text>
+                  <Tag color={a.type === "exec-env-delete" ? "red" : a.type === "deploy" ? "purple" : a.type === "data-access" ? "volcano" : a.type === "ddl" ? "cyan" : "blue"}>{a.type === "exec-env-delete" ? t("删除执行环境") : a.type === "deploy" ? t("发布到环境") : a.type === "data-access" ? t("数据访问") : a.type === "ddl" ? t("建表 / 改表") : t("入组")}</Tag>
+                  <span style={{ flex: 1 }} data-testid={`approval-label-${a.approvalId}`}>{approvalLabel(a)}</span>
+                  <Text type="secondary" style={{ fontSize: 12 }} data-testid={`approval-meta-${a.approvalId}`}>{a.requestedBy} · {proj ? projectDisplayName(proj.name, proj.projectId, t) : a.projectId}{a.requestedAt ? ` · ${requestedAtText(a)}` : ""}</Text>
                   <Space>
-                    <a data-testid={`approval-approve-${a.approvalId}`} onClick={async () => { await fetch(`/api/approvals/${a.approvalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) }).then((r) => r.json()).then((d) => !d?.success ? message.error(d?.error?.message || t("失败")) : d?.data?.destroy && d.data.destroy.started === false ? message.warning(t("审批已通过,但销毁没能启动:{e}", { e: String(d.data.destroy.error ?? "") })) : notifyPromoted(d) ? undefined : message.success(t("已批准并执行"))); fetchInbox(); }}>{t("批准")}</a>
-                    <a style={{ color: "red" }} onClick={async () => { await fetch(`/api/approvals/${a.approvalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "reject" }) }).then((r) => r.json()); fetchInbox(); }}>{t("驳回")}</a>
+                    <a data-testid={`approval-approve-${a.approvalId}`} onClick={async () => { await fetch(`/api/approvals/${a.approvalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve", ...seenContent(a) }) }).then((r) => r.json()).then((d) => !d?.success ? message.error(d?.error?.message || t("失败")) : d?.data?.destroy && d.data.destroy.started === false ? message.warning(t("审批已通过,但销毁没能启动:{e}", { e: String(d.data.destroy.error ?? "") })) : (noteClosedDuplicates(d), notifyPromoted(d) ? undefined : message.success(t("已批准并执行")))); fetchInbox(); }}>{t("批准")}</a>
+                    <a data-testid={`approval-reject-${a.approvalId}`} style={{ color: "red" }} onClick={async () => { await fetch(`/api/approvals/${a.approvalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "reject", ...seenContent(a) }) }).then((r) => r.json()).then((d) => !d?.success ? message.error(d?.error?.message || t("失败")) : (noteClosedDuplicates(d), message.success(t("已驳回")))); fetchInbox(); }}>{t("驳回")}</a>
                   </Space>
                 </div>
                 {snap && (
@@ -461,18 +485,19 @@ export default function ProjectsPage() {
               { title: t("申请人"), dataIndex: "requestedBy" },
               { title: t("申请"), key: "p", render: (_: any, a: Approval) => (
                 a.type === "deploy"
-                  ? <Tag color="purple">{t("晋升 {name} → {toEnv}", { name: a.payload?.name || a.payload?.resourceType || "", toEnv: a.payload?.toEnv })}</Tag>
+                  ? <Tag color="purple">{deployApprovalText(a)}</Tag>
                   : a.type === "data-access"
                   ? <Tag color="volcano">{t("申请访问数据表 {table}", { table: String(a.payload?.fqn || "").split(".").pop() || a.payload?.fqn })}</Tag>
                   : a.type === "ddl"
                   ? <Tag color="cyan">{ddlApprovalText(a)}</Tag>
                   : <Tag>{`${a.type}:${a.payload?.role}`}</Tag>
               )},
+              { title: t("申请时间"), key: "at", render: (_: any, a: Approval) => requestedAtText(a) },
               ...(canManage ? [{
                 title: t("操作"), key: "act", render: (_: any, a: Approval) => (
                   <Space>
-                    <a onClick={() => handleDecide(a.approvalId, "approve")}>{t("批准")}</a>
-                    <a style={{ color: "red" }} onClick={() => handleDecide(a.approvalId, "reject")}>{t("驳回")}</a>
+                    <a data-testid={`approval-drawer-approve-${a.approvalId}`} onClick={() => handleDecide(a, "approve")}>{t("批准")}</a>
+                    <a data-testid={`approval-drawer-reject-${a.approvalId}`} style={{ color: "red" }} onClick={() => handleDecide(a, "reject")}>{t("驳回")}</a>
                   </Space>
                 ),
               }] : []),

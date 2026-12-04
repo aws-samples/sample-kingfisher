@@ -16,7 +16,7 @@
 # same seeded data with one command — no more hand-rolled Glue jobs.
 ###############################################################################
 set -euo pipefail
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 

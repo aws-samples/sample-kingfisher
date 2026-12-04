@@ -12,7 +12,7 @@
 # 🔴 CloudTrail 有投递延迟(memory cloudtrail-delivery-lag-not-proof):三路径跑完后至少等 15 分钟再采;
 #    采到 0 条一律当「还没投递」,不当「没调用」。
 set -euo pipefail
-PROFILE="${AWS_PROFILE_OVERRIDE:-temp-account}"
+PROFILE="${AWS_PROFILE_OVERRIDE:-example-profile}"
 REGION="${1:?用法: $0 <region> [start-iso] [end-iso]}"
 START="${2:-$(date -u -d '-24 hours' +%Y-%m-%dT%H:%M:%SZ)}"
 END="${3:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"

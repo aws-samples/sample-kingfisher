@@ -5,7 +5,7 @@
 // GenBI 的 run_registered_skill 按 skill.engine 走对应引擎，故用户在前端选「数据仓库/数据湖」
 // 数据源时，模型命中对应引擎的版本（_lake 后缀=数据湖版）。
 //
-// 表引用/SQL 方言差异（均已在 temp-account 实测跑通）：
+// 表引用/SQL 方言差异（均已在 example-profile 实测跑通）：
 //   Redshift: ecommerce.orders + DATE_TRUNC/DATEADD/CURRENT_DATE (env WH_ORDERS_TABLE 可覆盖)
 //   Athena  : "s3tablescatalog/bgp-table-bucket"."ecommerce"."orders" + date_trunc/date_add/current_date（Trino）
 // 参数类型：identifier=列名/聚合函数（标识符校验），number=数字，string=过滤值（自动单引号转义）。

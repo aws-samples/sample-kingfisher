@@ -3,9 +3,13 @@
 //   defect ids, schedule items, design-module numbers, work-package or phase ids, batch tags,
 //   construction-step references or acceptance-criteria ids. Rationale and history live in the
 //   engineering documents, not in the code that customers deploy and read.
-//   Scope is every tracked code file (tests and offline judges included). Two documented exemptions:
-//   this file (it spells out the patterns) and the documentation restructuring tool, whose input
-//   grammar is the ledger / schedule record key.
+//   Scope is every tracked file that is neither a document nor a binary: source, tests, offline judges,
+//   Dockerfiles, ignore lists, scanner configuration, CI workflows and git hooks. A file type that is
+//   not on a list would otherwise never be looked at, so the scope is defined by what it leaves out.
+//   Documented exemptions: this file (it spells out the patterns), the offline judge of the
+//   documentation restructuring tool, whose synthetic samples have to look like ledger / schedule
+//   records (the tool itself carries none), and the developer-assistant tooling under .claude/,
+//   which synchronises with the ledger and is not part of the product.
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -16,14 +20,18 @@ const REPO = path.resolve(PLATFORM, "..");
 const TRACKED = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8" }).split("\0").filter(Boolean);
 
 const SELF = "platform/src/lib/__tests__/internal-identifier-guard.test.ts";
+const BINARY = /\.(png|webp|jpe?g|gif|ico|pdf|pptx|jar|gz|zip|woff2?|ttf)$/;
 const PRODUCT = TRACKED.filter(
   (f) =>
-    /^(platform\/|infra\/|scripts\/|flink-[^/]+\/)/.test(f) &&
-    /\.(ts|tsx|mjs|cjs|js|py|sh|ya?ml|java|xml|json)$/.test(f) &&
+    !/\.(md|mmd)$/.test(f) && // documents have their own guards
+    !/^docs\//.test(f) &&
+    !BINARY.test(f) &&
     !/core-dist\//.test(f) && // generated copies of platform sources; the manifest guard keeps them in sync
+    !/^\.claude\//.test(f) && // developer-assistant tooling: it synchronises with the ledger and is not part of the product
     f !== SELF &&
-    // The documentation restructuring tool parses ledger and schedule records; the record keys are its input grammar.
-    f !== "scripts/lib/docs_restructure.py",
+    // The restructuring tool parses ledger and schedule records, so its offline judge feeds it synthetic ones.
+    // The samples live in the judge, not in the tool: the tool is scanned like any other file.
+    f !== "infra/test/docs-restructure/test_docs_restructure.py",
 );
 
 // One alternation per identifier family. Word boundaries keep ordinary text such as "B-tree" or "P50" intact.

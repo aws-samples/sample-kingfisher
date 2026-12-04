@@ -257,8 +257,13 @@
       "id": "script:01-preflight-account.sh",
       "what": "换账号后的前置体检(身份/VPC 配额/EIP/IAM 建角色/Cognito 管理写/cdk.out 外账号桶名/Bedrock 真 converse/region 放行的可逆真写探测)",
       "executor": "本机 bash → AWS",
-      "reason": "covered-by-fresh-account-rebuild",
-      "note": "2026-09-19 在全新账号真跑过:硬项全过、软提示 3 项(us-west-2 有别人的 workshop-infra / us-east-1 EIP 4-5 / eu-west-1 被组织策略拦)。所有写探测可逆(建角色即删、建 user pool 即删、建桶即删);硬失败非零退出。"
+      "harness": {
+        "kind": "offline-real-run",
+        "where": "infra/test/preflight/test_preflight_probe.sh",
+        "marker": "✅ preflight 写探测离线判据全过",
+        "cases": 33
+      },
+      "note": "2026-09-19 在全新账号真跑过:硬项全过、软提示 3 项(us-west-2 有别人的 workshop-infra / us-east-1 EIP 4-5 / eu-west-1 被组织策略拦)。所有写探测可逆(建角色即删、建 user pool 即删、建桶即删);硬失败非零退出。2026-11-30:三个账号同一秒起跑体检,探针桶按秒起名而桶名全球唯一 ⇒ 互相撞名,被读成「这个区被拒」;改为名字带随机段、失败按「被拒 / 名字被占 / 瞬时错」分开、只有真被拒才报被拒、每次运行一份报错文件。替身用假 aws / 假 sleep 真跑脚本本体:同秒两次运行桶名互不相同、名字被占换名再试、一直被占或一直限流报「没量出来」而不是「被拒」、被拒不重试且原话脱敏、探针桶删不掉点名桶名、建角色与建 user pool 同样分三类。诚实边界:身份 / 配额 / Bedrock 真调用等只读项与真账号上的组织策略不在替身里,仍靠每次全新账号重建时真跑。"
     },
     {
       "id": "script:02-postdeploy-truth.sh",
@@ -616,7 +621,7 @@
       "what": "Markdown 文档机械无损重构与格式门禁(restructure ledger / schedule / generic · check 行 ≤ 300 / 单元格 ≤ 200 · verify 旧文片段逐字在新文 · stats);2026-11-04 用户「所有文档都没有换行,都堆到一起」",
       "executor": "本机 python3 -I(开发机手工跑一次;之后由 platform/src/lib/__tests__/docs-format-guard.test.ts 用同一口径守住两份文档)",
       "reason": "local-tooling",
-      "note": "不在客户部署 / 升级 / 执行环境 CodeBuild 的任何路径上;只读写 docs/*.md。改坏的后果是重构失败或 check 误判(当场可见,且 verify 以旧文为据);`--self-test` 用合成台账 / 排期 / generic 样例做正向 + 变异(删片段 / 改字 / 301 字符行 / 201 字符格)判别力自检"
+      "note": "不在客户部署 / 升级 / 执行环境 CodeBuild 的任何路径上;只读写 docs/*.md。改坏的后果是重构失败或 check 误判(当场可见,且 verify 以旧文为据);脚本本体不带样例,正向 + 变异(删片段 / 改字 / 301 字符行 / 201 字符格)的判别力判据另放,不随脚本分发"
     },
     {
       "id": "script:lib/deploy-mode.sh",

@@ -41,7 +41,7 @@ scripts/package-release.exclude         # 本清单自身
 qa-game/**
 .editorconfig
 
-# ── 安全扫描器配置(只给工程侧的 ProtoShield / GitLab 扫描用;放行理由记在内部文档里) ──
+# ── 安全扫描器配置(只给工程侧的安全扫描用;放行理由记在内部文档里) ──
 .bandit
 .gitleaks.toml
 .semgrepignore

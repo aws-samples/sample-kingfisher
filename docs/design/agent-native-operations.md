@@ -14,7 +14,7 @@
 > - **This document is the authoritative master design of the agent-native operations module. Three sub-designs: [incident knowledge base + diagnosis upgraded to AgentCore](./agent-native-operations-incident-memory.md) (Part A), [intelligent baselines / SLA
 >   prediction](./agent-native-operations-baseline-sla.md) (Part B), [production-grade backfill](./agent-native-operations-backfill.md) (Part C). Read this document first before starting work.**
 >
-> - ⚠️ **Red lines (inherited from the global constraints)**: ① use only `--profile temp-account`; ② no hard-coded secrets (channels / credentials go through runtime encrypted storage); ③ never push without authorization; ④ run `contract-guard snapshot` before changing any platform code and
+> - ⚠️ **Red lines (inherited from the global constraints)**: ① use only `--profile example-profile`; ② no hard-coded secrets (channels / credentials go through runtime encrypted storage); ③ never push without authorization; ④ run `contract-guard snapshot` before changing any platform code and
 >   `verify` after deployment; ⑤ every capability must be verified by headless-browser or real calls.
 > - ⚠️ **Isolation of this module from in-flight development**: the agent-native operations module is **purely additive** — new directories `lib/{incidents,baseline,backfill}/`, new tables, new pages, new API segments. **It does not rewrite any existing file of the fault-diagnosis, alerting or
 >   multi-engine modules**; it reuses their exported functions only by "reading / calling" them. It can therefore be developed and deployed in parallel with other development sessions, with zero file conflicts.

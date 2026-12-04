@@ -11,7 +11,7 @@
 # 🔴 一切资源都从**执行环境注册表**读(桶 / Glue 角色 / region),零硬编码;它就是落点的单一真值源。
 ###############################################################################
 set -euo pipefail
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 TARGET="${2:?用法: 23-seed-game-region.sh <profile> <targetId> [scale] [region]}"
 SCALE="${3:-20000}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

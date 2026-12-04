@@ -207,7 +207,7 @@ Add a new **`BgpOmIngestionStack`**:
 - An SG for the ingestion tasks (egress to RDS/Redshift/OM/Glue/S3).
 - One `EventBridge Scheduler` schedule per connector (`Ecs RunTask` target).
 - References: VPC (existing), OM ALB DNS, Redshift workgroup, datalake bucket, related secrets.
-- Reuses the existing CDK conventions and the `--profile temp-account` deployment red line (**never deploy to the default personal account**).
+- Reuses the existing CDK conventions and the `--profile example-profile` deployment red line (**never deploy to the default personal account**).
 
 Phase 0 change to `OmServiceStack`: narrow the OM ALB SG (CloudFront prefix list + VPC).
 
@@ -256,7 +256,7 @@ Phase 0 change to `OmServiceStack`: narrow the OM ALB SG (CloudFront prefix list
 
 ## 13. Acceptance Criteria (overall)
 - [ ] Implemented phase by phase and passed end-to-end verification (see the acceptance items of each phase)
-- [ ] All deployments only in `temp-account` (a temporary account in us-east-2); the default personal account was never touched
+- [ ] All deployments only in `example-profile` (a temporary account in us-east-2); the default personal account was never touched
 - [ ] No plaintext secrets; least-privilege roles
 - [ ] Ingestion is observable, retryable and idempotent
 - [ ] No conflict with existing features; the governance pages ultimately treat OM as authoritative (Phase 4)

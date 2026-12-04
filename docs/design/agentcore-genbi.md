@@ -2,7 +2,7 @@
 
 > 📌 **Scope note (reconciled 2026-10-13)**: this document was written in the single-region stage and records the design as it stood at that time (including the audit-calibration annotations of 2026-08); **the current implementation is defined by the code**. Multi-region behavior — place, execution scope, per-region scheduling and the like — is described in the [multi-region execution specification](./multi-region-execution-spec.md) and [design](./multi-region-execution-design.md); the current state of each module is tracked in the design index; a path mentioned below that no longer exists means that the idea was not implemented as described here or has since been superseded.
 
-> - Status: **✅ implemented · deployed LIVE** (documentation audit calibration of 2026-08-26: the original status header was outdated — it read "design pending confirmation, 2026-06-15"). Account `<account-id>` / profile `temp-account` / us-east-1.
+> - Status: **✅ implemented · deployed LIVE** (documentation audit calibration of 2026-08-26: the original status header was outdated — it read "design pending confirmation, 2026-06-15"). Account `<account-id>` / profile `example-profile` / us-east-1.
 > - Goal: re-platform the existing GenBI (NL→SQL done in-process in the Next.js API by calling Bedrock Converse) onto **AWS Bedrock AgentCore**: the agent logic is deployed to the **AgentCore Runtime**, and the skills (querying Redshift / Athena / schema) are exposed as **MCP tools** through the **AgentCore Gateway**.
 
 ## 0. One-sentence conclusion
@@ -22,7 +22,7 @@ Keep the frontend and the request/response contract of `/api/genbi/ask` unchange
 
 ## 2. Feasibility probe (passed)
 - `aws bedrock-agentcore-control list-agent-runtimes` → `{agentRuntimes:[]}`; `list-gateways` → `{items:[]}`.
-- Conclusion: the `temp-account` profile / `WSParticipantRole` **can call the AgentCore control plane**, the CLI supports it, and the account has no pre-existing resources. The biggest uncertainty (whether the workshop account has the service enabled and the permissions) has been eliminated.
+- Conclusion: the `example-profile` profile / `WSParticipantRole` **can call the AgentCore control plane**, the CLI supports it, and the account has no pre-existing resources. The biggest uncertainty (whether the workshop account has the service enabled and the permissions) has been eliminated.
 
 ## 3. Inventory of the existing GenBI (what is being re-platformed)
 - `lib/genbi/agent.ts`: Bedrock Converse loop + a single `run_sql` tool (by engine: redshift|athena). Two stages: ① introspect the schema (Redshift Data API / Athena information_schema) + `selectRelevantTables` (LLM re-ranking + OpenMetadata descriptions + weighting of published tables; on error, fall back to all tables); ② grounded SQL generation, looping on `run_sql` until `stopReason!=tool_use` or `maxIters`.

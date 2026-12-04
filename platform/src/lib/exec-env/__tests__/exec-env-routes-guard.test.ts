@@ -104,7 +104,7 @@ describe("🔴 /api/admin/exec-envs 下每个 route 都必须过路由内守卫(
 
   it("写类 route(register/deploy/probe/enable/seed-home/add-components)必须留审计", () => {
     // 🔴 判据取 API_DIR 之后的**相对路径**再匹配 —— 第一版拿绝对路径 includes("deploy"),
-    //    被仓库目录名 `kf-deploy-from-github` 命中,把只读的 build-status 也当成写类 route(基线红)。
+    //    被检出目录的名字(名字里正好带 deploy)命中,把只读的 build-status 也当成写类 route(基线红)。
     //    与 naming-coverage 的教训同款:门禁判据的匹配面要收到最小。
     const writeRoutes = files.filter((x) => {
       const rel = x.slice(API_DIR.length);

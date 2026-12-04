@@ -45,6 +45,15 @@ export interface Member {
   addedBy?: string;
 }
 
+/**
+ * 审批单的状态。待审批之外的四种都是终态:
+ *   · `approved` / `rejected`:审批人批准 / 驳回;
+ *   · `withdrawn`:处理之前被撤回(申请人本人,或能审批这张单的人);
+ *   · `superseded`:同一件事的另一张申请已处理,这张重复的随之关闭(只出现在升级前留下的重复单上)。
+ */
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "withdrawn" | "superseded";
+export type ApprovalDecision = Exclude<ApprovalStatus, "pending">;
+
 export interface Approval {
   approvalId: string;
   projectId: string;
@@ -62,7 +71,7 @@ export interface Approval {
    * 是护栏 1「永远不让用户丢东西」的正面反例。
    */
   targetIds?: string[];
-  status: "pending" | "approved" | "rejected";
+  status: ApprovalStatus;
   payload: Record<string, unknown>;
   requestedBy: string;
   requestedBySub?: string;
@@ -323,7 +332,7 @@ export async function listDiscoverableProjects(
 
 // ---- Approvals -------------------------------------------------------------
 
-export async function createApproval(input: {
+export interface ApprovalInput {
   projectId: string;
   type: string;
   payload: Record<string, unknown>;
@@ -331,11 +340,16 @@ export async function createApproval(input: {
   requestedBySub?: string;
   /** 作用区(只有能派生的类型才传;见 `Approval.targetIds`) */
   targetIds?: string[];
-}): Promise<Approval> {
-  const approvalId = ulid();
-  const approval: Approval & { pk: string } = {
+}
+
+/**
+ * 一张新审批单的落库形态(唯一作者)。`createApproval` 直接写它;
+ * 要把「写审批单」与别的行放进同一个事务的调用方(发布到环境的在途标记)拿这一份自己写,行的形态不许各写各的。
+ */
+export function approvalRow(input: ApprovalInput): Approval & { pk: string } {
+  return {
     pk: APPROVALS_PK,
-    approvalId,
+    approvalId: ulid(),
     projectId: input.projectId,
     type: input.type,
     status: "pending",
@@ -346,15 +360,84 @@ export async function createApproval(input: {
     ...(input.targetIds && input.targetIds.length > 0 ? { targetIds: input.targetIds } : {}),
     requestedAt: new Date().toISOString(),
   };
+}
+
+export async function createApproval(input: ApprovalInput): Promise<Approval> {
+  const approval = approvalRow(input);
   await docClient.send(new PutCommand({ TableName: TABLES.APPROVALS, Item: approval }));
   return approval;
 }
 
+function isConditionFailed(e: unknown): boolean {
+  return (e as { name?: string } | null)?.name === "ConditionalCheckFailedException";
+}
+
+/**
+ * 把一张**仍在待审批**的单换成新的申请内容(内容、作用区、申请人、申请时间);标识不变,审批人看到的还是同一张。
+ * 这张单在这一瞬间已被处理(不再是待审批)⇒ 回 null,调用方重新看。
+ */
+export async function refreshPendingApproval(
+  approvalId: string,
+  input: Pick<ApprovalInput, "payload" | "requestedBy" | "requestedBySub" | "targetIds">
+): Promise<Approval | null> {
+  const names: Record<string, string> = { "#s": "status", "#p": "payload", "#rb": "requestedBy", "#ra": "requestedAt" };
+  const values: Record<string, unknown> = {
+    ":p": input.payload,
+    ":rb": input.requestedBy,
+    ":ra": new Date().toISOString(),
+    ":pending": "pending",
+  };
+  const sets = ["#p = :p", "#rb = :rb", "#ra = :ra"];
+  const removes: string[] = [];
+  names["#rs"] = "requestedBySub";
+  if (input.requestedBySub) {
+    sets.push("#rs = :rs");
+    values[":rs"] = input.requestedBySub;
+  } else {
+    removes.push("#rs");
+  }
+  // 与新建同一条规则:空的作用区不写字段(写空数组 ⇒ 这条待办在所有视角里消失)
+  names["#t"] = "targetIds";
+  if (input.targetIds && input.targetIds.length > 0) {
+    sets.push("#t = :t");
+    values[":t"] = input.targetIds;
+  } else {
+    removes.push("#t");
+  }
+  try {
+    const { Attributes } = await docClient.send(
+      new UpdateCommand({
+        TableName: TABLES.APPROVALS,
+        Key: { pk: APPROVALS_PK, approvalId },
+        UpdateExpression: `SET ${sets.join(", ")}${removes.length ? ` REMOVE ${removes.join(", ")}` : ""}`,
+        ConditionExpression: "#s = :pending",
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ReturnValues: "ALL_NEW",
+      })
+    );
+    return (Attributes as Approval) || null;
+  } catch (e) {
+    if (isConditionFailed(e)) return null;
+    throw e;
+  }
+}
+
+// 强一致读:读到的是此刻落库的那一份。审批是权限边界上的动作 —— 「这张单现在是什么状态、记的是哪一版」不许读到一份还没追上的旧副本
+//   (刚建出来的单读成不存在、刚被更新的单读成旧内容,都会让后面的判断建立在错的事实上)。
 export async function getApproval(approvalId: string): Promise<Approval | null> {
   const { Item } = await docClient.send(
-    new GetCommand({ TableName: TABLES.APPROVALS, Key: { pk: APPROVALS_PK, approvalId } })
+    new GetCommand({ TableName: TABLES.APPROVALS, Key: { pk: APPROVALS_PK, approvalId }, ConsistentRead: true })
   );
   return (Item as Approval) || null;
+}
+
+/** 下结论时,这张单必须仍是下结论的人看到的那个样子(不给 = 只要求仍在待审批)。 */
+export interface DecideExpectation {
+  /** payload 里记的内容指纹必须仍是这个值(「发布到环境」的单在待审批期间可以被申请人换成新内容) */
+  contentHash?: string;
+  /** 申请人必须仍是这个人(申请人撤回自己的单:期间被别人更新过,申请人就换了) */
+  requestedBy?: string;
 }
 
 // List approvals (low volume → Scan). Optionally filter by project / status / requester.
@@ -387,28 +470,54 @@ export async function listApprovals(filter: {
   return Items.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1));
 }
 
+/**
+ * 给一张待审批的单下结论(批准 / 驳回 / 撤回 / 因重复而关闭)。只有仍在待审批的单才成立(条件写):
+ * 已经有结论 ⇒ 回 null、原结论不动 —— 两个人同时处理同一张单时,后到的那个拿到「状态已变更」,而不是一个看不懂的存储层错误。
+ * `expect`:这张单还得是下结论的人看到的那个样子(内容指纹 / 申请人),不是 ⇒ 同样回 null、零写
+ *   —— 审批人批准的必须是他看到的那一版;他的页面停在旧的一版时点「批准」,不许把他没看过的新内容发布出去。
+ */
 export async function decideApproval(
   approvalId: string,
-  decision: "approved" | "rejected",
+  decision: ApprovalDecision,
   decidedBy: string,
-  reason?: string
+  reason?: string,
+  expect?: DecideExpectation
 ): Promise<Approval | null> {
-  const { Attributes } = await docClient.send(
-    new UpdateCommand({
-      TableName: TABLES.APPROVALS,
-      Key: { pk: APPROVALS_PK, approvalId },
-      UpdateExpression: "SET #s = :s, decidedBy = :db, decidedAt = :da, reason = :r",
-      ConditionExpression: "#s = :pending",
-      ExpressionAttributeNames: { "#s": "status" },
-      ExpressionAttributeValues: {
-        ":s": decision,
-        ":db": decidedBy,
-        ":da": new Date().toISOString(),
-        ":r": reason || "",
-        ":pending": "pending",
-      },
-      ReturnValues: "ALL_NEW",
-    })
-  );
-  return (Attributes as Approval) || null;
+  const conditions = ["#s = :pending"];
+  const names: Record<string, string> = { "#s": "status" };
+  const values: Record<string, unknown> = {
+    ":s": decision,
+    ":db": decidedBy,
+    ":da": new Date().toISOString(),
+    ":r": reason || "",
+    ":pending": "pending",
+  };
+  if (expect?.contentHash !== undefined) {
+    conditions.push("#p.#h = :expectHash");
+    names["#p"] = "payload";
+    names["#h"] = "contentHash";
+    values[":expectHash"] = expect.contentHash;
+  }
+  if (expect?.requestedBy !== undefined) {
+    conditions.push("#rb = :expectRequester");
+    names["#rb"] = "requestedBy";
+    values[":expectRequester"] = expect.requestedBy;
+  }
+  try {
+    const { Attributes } = await docClient.send(
+      new UpdateCommand({
+        TableName: TABLES.APPROVALS,
+        Key: { pk: APPROVALS_PK, approvalId },
+        UpdateExpression: "SET #s = :s, decidedBy = :db, decidedAt = :da, reason = :r",
+        ConditionExpression: conditions.join(" AND "),
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ReturnValues: "ALL_NEW",
+      })
+    );
+    return (Attributes as Approval) || null;
+  } catch (e) {
+    if (isConditionFailed(e)) return null;
+    throw e;
+  }
 }

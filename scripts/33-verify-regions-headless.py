@@ -2,7 +2,7 @@
 """
 33-verify-regions-headless.py —— **无头浏览器**(页面驱动)逐区验证**九类**能力。
 
-    python3 scripts/33-verify-regions-headless.py --profile temp-account [--targets tgt_usw2_a,tgt_home]
+    python3 scripts/33-verify-regions-headless.py --profile example-profile [--targets tgt_usw2_a,tgt_home]
                                                   [--home-region us-east-1] [--run-sync] [--shots DIR]
 
 🔴 **为什么必须是无头浏览器**(用户 2026-09-18 立为红线):
@@ -763,7 +763,7 @@ async def class_race_criterion(pg, base: str, tid: str, rep: Rep, shots: str) ->
 #      + 运行实例页该区那一行到成功(页面)。
 #   🔴 立即造数这一格**阻塞到终态**才往下走:主控区后面紧接着要跑同步,源库正在重建时同步会读到半截表。
 #   🔴 生产模式部署不建造数作业 ⇒ 正确答案是页面如实报「该区没有造数作业」(409 seed-job-missing),不是成功。
-_PROFILE = {"name": "temp-account"}
+_PROFILE = {"name": "example-profile"}
 
 
 def _seed_job_name(tid: str) -> str:
@@ -2237,7 +2237,7 @@ async def dispatch_restore(pg, base: str, t: dict, armed: dict) -> None:
 
 async def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="temp-account")
+    ap.add_argument("--profile", default="example-profile")
     ap.add_argument("--home-region", default=os.environ.get("KF_HOME_REGION", "us-east-1"))
     ap.add_argument("--targets", default="", help="只验这几个 targetId(逗号分隔);缺省 = 注册表里全部 active")
     ap.add_argument("--run-sync", action="store_true", help="额外在页面上点一次同步「启动」并等到成功(人的动线)")

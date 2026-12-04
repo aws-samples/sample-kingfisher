@@ -2,7 +2,7 @@
 # 🔴 **为什么入仓**:每次动 `buildCarrierArtifact` / 归一清单,都要重跑这条判别力验证 ——
 #   它回答的是「这条机制到底分不分得清 ok 与 stale」。放 /tmp 就等于下次换机器重新写一遍。
 #   (2026-09-22 用户:「你真是丢三落四,这个问题我提醒你 N 次了」)
-# 用法:python3 scripts/38-drift-discrim.py   (只动验收残留,绝不碰 Showcase-*)
+# 用法:python3 scripts/38-drift-discrim.py --profile <aws-profile>   (profile 必填;只动验收残留,绝不碰 Showcase-*)
 """该缺陷的**判别力**验证:造一个「定义故意落后」的载体,看比对能不能判出 `stale`。
 
 🔴 为什么非做不可:上一步真环境跑出来**全是 `ok`** —— 那既可能是「确实都最新」,
@@ -27,8 +27,21 @@
   ③ 只改 DDB 的一个字段,**不触发任何发布** ⇒ 真实载体一个字节都不动。
 """
 import asyncio, sys, json, importlib.util
-sys.path.insert(0, "/home/ec2-user/kf-deploy-from-github/scripts")
-spec = importlib.util.spec_from_file_location("m33", "/home/ec2-user/kf-deploy-from-github/scripts/33-verify-regions-headless.py")
+from pathlib import Path
+
+
+def _profile_arg() -> str:
+    """`--profile <名字>` 必填。先于一切导入与连接取出来:没给就只打印用法,什么都不做。"""
+    a = sys.argv
+    if "--profile" in a and a.index("--profile") + 1 < len(a) and not a[a.index("--profile") + 1].startswith("-"):
+        return a[a.index("--profile") + 1]
+    sys.exit("用法: python3 scripts/38-drift-discrim.py --profile <aws-profile>")
+
+
+PROFILE = _profile_arg()
+HERE = Path(__file__).resolve().parent      # 同目录的 33 号脚本就在这里,不写死任何机器上的绝对路径
+sys.path.insert(0, str(HERE))
+spec = importlib.util.spec_from_file_location("m33", str(HERE / "33-verify-regions-headless.py"))
 m33 = importlib.util.module_from_spec(spec); spec.loader.exec_module(m33)
 import boto3
 from playwright.async_api import async_playwright
@@ -39,7 +52,7 @@ NEVER = "Showcase"                       # 示范对象绝不碰
 
 
 def ddb():
-    return boto3.Session(profile_name="temp-account", region_name="us-east-1").client("dynamodb")
+    return boto3.Session(profile_name=PROFILE, region_name="us-east-1").client("dynamodb")
 
 
 def scan_all():
@@ -120,9 +133,9 @@ async def main():
     assert NEVER not in v["name"], "拒绝:夹具落到了示范对象上"
 
     verdicts = []   # (是否成立, 这一条判的是什么)
-    sess = boto3.Session(profile_name="temp-account", region_name="us-east-1")
+    sess = boto3.Session(profile_name=PROFILE, region_name="us-east-1")
     base = m33.cfn_out(sess.client("cloudformation"), "BgpPlatformStack", "PlatformUrl").rstrip("/")
-    pw = m33.admin_pw("temp-account")
+    pw = m33.admin_pw(PROFILE)
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--no-sandbox"])
         ctx = await b.new_context(viewport={"width": 1680, "height": 1000}, locale="zh-CN")

@@ -6,14 +6,14 @@
 > - ⚠️ **Implementation differences**: the `platform/e2e` Playwright suite, `infra/lib/backup-stack.ts`, `infra/lib/alerting-stack.ts` and `DR-RUNBOOK.md` planned in this document were not implemented as described: alerting is implemented at the application layer by the [intelligent operations and
 >   alerting design](./intelligent-ops-alerting.md) (`platform/src/lib/alerting/`), the headless acceptance suite is kept outside the repository (not checked in), the rules for retaining / snapshotting data resources are in the [deployment guide](../deployment.md), section 7bis, and the current
 >   production-hardening rules are in the [deployment guide](../deployment.md), sections 6 and 8.
-> - The phrases "deploy only with `--profile temp-account`" and "`.session-state.local.md`" used below are development-period conventions of 2026-07: the current rule is any **explicit** `--profile` (see [`AGENTS.md`](../../AGENTS.md), non-negotiable rules), and that state file is not in the
+> - The phrases "deploy only with `--profile example-profile`" and "`.session-state.local.md`" used below are development-period conventions of 2026-07: the current rule is any **explicit** `--profile` (see [`AGENTS.md`](../../AGENTS.md), non-negotiable rules), and that state file is not in the
 >   repository.
 
 > - Revision: 1.0 (design draft) | Date: 2026-06-23 | Status: pending review
 > - Benchmark: the production form of a leading cloud data-development suite (HA/DR, defense in depth, intelligent operations, observability)
 > - Target milestone: **release 2.0.0** ("from an advanced demo to a platform that can carry production")
 >
-> - 🔴 This document follows the project red lines: ① deploy only with `--profile temp-account`; ② no hard-coded secrets or account values of any kind (everything goes through Secrets Manager / IAM roles); ③ every new capability must be verified by headless Playwright; ④ never push without permission.
+> - 🔴 This document follows the project red lines: ① deploy only with `--profile example-profile`; ② no hard-coded secrets or account values of any kind (everything goes through Secrets Manager / IAM roles); ③ every new capability must be verified by headless Playwright; ④ never push without permission.
 > - This document contains no real account ids / ARNs / URLs; placeholders are used; the real values are in `.session-state.local.md`.
 
 ---
@@ -106,7 +106,7 @@ Ordered by dependency: **WS0 must come first** (it is the foundation for verifyi
    - Unit (Vitest): pure logic first — `sql-guard`, `masking`, `dag-generator`, `sql-lineage`, `run-params`, RBAC `resolveRole`. These are **security / correctness critical** and have no AWS dependency, so they must have tests.
    - Contract / integration: API routes against DynamoDB Local + mocked AWS (`aws-sdk-client-mock`).
    - E2E: **move the Playwright assets from `/tmp/qa/*.js` into the repository** at `platform/e2e/` (they are currently scattered in /tmp and easily lost), forming a regression suite.
-4. **CI/CD gates** (`.github/workflows/ci.yml`): triggered on PR → `lint` → `tsc` (platform + infra) → `vitest` → `cdk synth` → **red-line scan** (gitleaks / custom grep that blocks keys / ARNs / account ids) → `cdk diff` (commented on the PR). **No automatic deployment** (red line ④; deployment stays manual with `--profile temp-account`).
+4. **CI/CD gates** (`.github/workflows/ci.yml`): triggered on PR → `lint` → `tsc` (platform + infra) → `vitest` → `cdk synth` → **red-line scan** (gitleaks / custom grep that blocks keys / ARNs / account ids) → `cdk diff` (commented on the PR). **No automatic deployment** (red line ④; deployment stays manual with `--profile example-profile`).
 
 **Acceptance**: CI is all green on the PR; a deliberately committed change containing a fake key is blocked by the red-line scan; the core unit tests pass locally with `npm test`.
 
@@ -135,7 +135,7 @@ Ordered by dependency: **WS0 must come first** (it is the foundation for verifyi
 
 **Acceptance**: `aws kms list-keys` shows 3 CMKs with rotation enabled; S3 / DDB / RDS describe calls show the CMK ARN; OpenMetadata is healthy and connects over SSL; a headless smoke test of the whole site shows no regression.
 
-**✅ Implemented and verified by deployment (2026-06-23, test account `temp-account` `<account-id>`)**:
+**✅ Implemented and verified by deployment (2026-06-23, test account `example-profile` `<account-id>`)**:
 - Added `kms-stack.ts`: 2 CMKs (`alias/bgp-data`, `alias/bgp-logs`) + automatic annual rotation + RETAIN.
 - 25 DynamoDB tables encrypted with the CMK; RDS×2 `storageEncrypted`+CMK; the Redshift namespace `kmsKeyId` + a grant to the service principal; OpenSearch at-rest CMK + node-to-node encryption + HTTPS enforced; the three S3 buckets SSE-S3 + public access blocked + TLS enforced; OpenMetadata↔MySQL `DB_USE_SSL=true`.
 - **Key pitfalls (fixed, recorded in the runbook)**: ① the RDS generated password's `excludeCharacters` omitted `/` and the space → `MasterUserPassword` invalid → completed the exclusion set;
@@ -298,7 +298,7 @@ Modified:     vpc (WS2 NAT) · platform (WS2 scaling / WS4 IAM narrowing / WS4 V
 Dependencies: kms before the data stacks; backup depends on the data stacks being tagged; the rest follow the existing injection pattern of bin/app.ts
 ```
 
-**Deployment discipline** (the existing red lines): every command with `--profile temp-account`; `get-caller-identity` to confirm the account before deploying; the platform deployment carries `-c openmetadata-url=...`; a separate `--output` to avoid conflicts.
+**Deployment discipline** (the existing red lines): every command with `--profile example-profile`; `get-caller-identity` to confirm the account before deploying; the platform deployment carries `-c openmetadata-url=...`; a separate `--output` to avoid conflicts.
 
 ---
 
@@ -314,7 +314,7 @@ Sprint 6   WS6 (observability + alerting center + operations dashboard)         
 Milestone  Everything done + full headless regression with 0 errors + DR drill passed            → release 2.0.0
 ```
 
-When each WS is done: both build gates → deploy (`temp-account`) → **headless Playwright regression** → update VERSION / CHANGELOG / the project status document → local commit (**no push until approved**).
+When each WS is done: both build gates → deploy (`example-profile`) → **headless Playwright regression** → update VERSION / CHANGELOG / the project status document → local commit (**no push until approved**).
 
 ---
 

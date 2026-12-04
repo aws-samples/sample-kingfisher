@@ -9,7 +9,7 @@
 #
 # 用法: ./scripts/00-prereqs.sh <aws-profile> [region]
 set -euo pipefail
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 
 ACCT=$(aws sts get-caller-identity --profile "$PROFILE" --region "$REGION" --query Account --output text)

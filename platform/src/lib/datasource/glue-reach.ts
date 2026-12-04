@@ -7,7 +7,7 @@
 //   · 发现表 = 一次性 Glue 作业 `bgp-ds-discover-<源 id 尾 12 位>`(平台缺省 Glue 版本,2×G.1X,挂同一条连接),用与同步作业**同一份**
 //     JDBC URL / driver / secret 读 information_schema,结果 JSON 落该区脚本桶 `discover/<源 id>/<库>.json`,平台读回并缓存在源行;
 //   · 探测 = 起(或复用在跑的)一次发现作业:作业成功 ⇒ 源可达(顺带把表清单带回来);作业失败 ⇒ 源不可达,错误 = Glue 的 ErrorMessage。
-//     🔴 **不用 Glue TestConnection**:2026-10-13 temp-account 真环境实测,平台建的是传统 JDBC 连接,TestConnection 直接回
+//     🔴 **不用 Glue TestConnection**:2026-10-13 example-profile 真环境实测,平台建的是传统 JDBC 连接,TestConnection 直接回
 //     「ValidationException: This operation is only supported for the Unified Connections」,GetConnection 也没有 Status /
 //     LastConnectionValidationTime 字段 ⇒ 那条路对本平台的连接**不存在载体**;发现作业在真环境已跑通,就用它。
 //   · 探测的推进不只靠页面轮询:列表 / 单条读取碰到「验证中」的行也会读一次作业状态并落结论(用户离开页面也能看到结果)。

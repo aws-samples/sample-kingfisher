@@ -24,18 +24,18 @@
 #   --self-test:把三态各跑一遍(不碰 AWS)。🔴 本仓栽过 —— `set -e` 之下除「绿」以外的
 #     分支**从来没被打印过**,而文本判据是绿的;三态必须真的各走一次才算有这三态。
 set -uo pipefail
-# 🔴🔴 **不许把旗标当成 profile 名**(2026-09-22 我自己踩:写成 `--profile temp-account`
-#   ⇒ `PROFILE="--profile"` / `REGION="temp-account"`,于是 aws 调用整个畸形,
+# 🔴🔴 **不许把旗标当成 profile 名**(2026-09-22 我自己踩:写成 `--profile example-profile`
+#   ⇒ `PROFILE="--profile"` / `REGION="example-profile"`,于是 aws 调用整个畸形,
 #   而上层看到的症状是一句「查不了经典 MWAA 栈的状态」—— 离根因很远,白烧一轮)。
 #   本脚本收的是**位置参数**;以 `-` 开头的第一个参数一律当成用法错误,当场停。
 if [[ "${1:-}" == -* && "${1:-}" != "--self-test" ]]; then
   printf '\033[1;31m✗ 用法错误:本脚本收**位置参数**,不是旗标\033[0m\n'
   printf '   你传的是:%s %s\n' "${1:-}" "${2:-}"
   printf '   正确写法:bash %s <profile> [region]\n' "$0"
-  printf '   例:      bash %s temp-account us-east-1\n' "$0"
+  printf '   例:      bash %s example-profile us-east-1\n' "$0"
   exit 2
 fi
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 
 # 🔴 闭合式判别:唯一允许放行的形态是「调用成功 ∧ 状态是不存在/已删完」。

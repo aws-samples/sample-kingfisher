@@ -9,7 +9,7 @@
 > - Benchmark: the data modeling / data governance — warehouse planning features of a leading cloud data-development suite. Capability groups: layering, data standards · dictionaries · code tables, dimensional modeling, metric system (first-priority roadmap item "data modeling").
 > - Master plan: the capability roadmap of 2026-08 (a historical document that is not part of this repository), section 1 "data modeling": layering / data standards · dictionaries · code tables / dimensional modeling / metric system.
 >
-> - 🔴 Red lines: only `--profile temp-account` (account facts are always looked up live), no hard-coded secrets, every new feature verified headlessly / for real, no unauthorized push.
+> - 🔴 Red lines: only `--profile example-profile` (account facts are always looked up live), no hard-coded secrets, every new feature verified headlessly / for real, no unauthorized push.
 > - 💰 **Cost: this module is pure metadata + reuse of the existing Redshift Serverless (pay per use); zero new standing-charge components.**
 
 ---

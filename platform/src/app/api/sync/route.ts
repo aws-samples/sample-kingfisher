@@ -28,6 +28,7 @@ import { ulid } from "ulid";
 import { validateSyncCapabilityFields } from "@/lib/sync/run-vars";
 // 写 S3 Tables 的任务 Glue 版本必须 ≥ 5.1(唯一作者)
 import { validateSyncGlueVersion } from "@/lib/sync/glue-version";
+import { applyIncrementalDefaults } from "@/lib/sync/incremental-defaults";
 import { getProvider, isDataSourceType } from "@/lib/datasource-spi/registry";
 
 const USER_ID = "default-user";
@@ -148,13 +149,9 @@ export async function POST(req: NextRequest) {
   const dsType = typeof dsRow?.type === "string" ? dsRow.type : "";
   const capReject = validateSyncCapabilityFields(body, isDataSourceType(dsType) ? getProvider(dsType).capabilities.paradigm : undefined);
   if (capReject) return apiError(capReject, 400, { code: "VALIDATION_FAILED" });
-  // B7-FIX: 向导把增量字段存在 incrementalConfig.{field,startValue},但 Glue 脚本生成器读
-  // 顶层 task.incrementalColumn/incrementalValue。两者名字不一致 → 增量谓词为空、退化成全量。
-  // 此处统一规整:把 incrementalConfig 映射到脚本期望的顶层字段(已有顶层值则不覆盖)。
-  if (body.syncMode === "incremental" && body.incrementalConfig) {
-    if (body.incrementalColumn == null && body.incrementalConfig.field) body.incrementalColumn = body.incrementalConfig.field;
-    if (body.incrementalValue == null && body.incrementalConfig.startValue != null) body.incrementalValue = body.incrementalConfig.startValue;
-  }
+  // 向导把增量字段 / 起始值放在 incrementalConfig 里,同步脚本读顶层的 incrementalColumn / incrementalValue:
+  //   两者对不上时增量谓词为空、退化成全量 ⇒ 顶层没有值时从定义里取(已有的不覆盖;唯一作者 lib/sync/incremental-defaults.ts)。
+  applyIncrementalDefaults(body);
   const item = {
     ...body,
     ...bindingForNewSyncTask(dsRow as Record<string, unknown> | undefined),

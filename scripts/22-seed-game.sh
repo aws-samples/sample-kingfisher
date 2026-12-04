@@ -16,7 +16,7 @@
 # but points at seed_game.py + the gamedata schema.
 ###############################################################################
 set -euo pipefail
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 

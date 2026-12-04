@@ -126,6 +126,11 @@ export const UNSCOPED_READS: readonly UnscopedRead[] = [
     note: "按 (type, id) 取同一个对象在 dev / staging / prod 的三份与待批准审批:环境维在行上、按 lineageId 取行,纯 DDB,不打任何区域端点;同一组件也挂在编排 / EMR / 同步详情",
   },
   {
+    page: "/etl-jobs", file: "components/common/PromoteButton.tsx", api: "/api/promote/lineage",
+    reason: "by-id-row-lookup",
+    note: "「发布到环境」菜单打开时读一次同一个接口(按 (type, id) 取各环境那一份与在途的审批单),好把每个目标环境那一项如实写成「审批中 / 已是这份内容 / 可以发布」:纯 DDB 取行,不打任何区域端点",
+  },
+  {
     page: "/etl-jobs", file: "components/monitor/RunGroupPanel.tsx", api: "/api/run-groups",
     reason: "cross-scope-by-design",
     note: "「联动运行」这个对象**本身就是跨执行范围的**(一次点击在 N 个区各跑一次 = 一个组);按当前范围过滤会把它**截掉一半** —— 那正是 GC-9 修掉的「列表按范围截肢」同一个坑(计数器说 97 张而列表只有 3 张)。读法是按 runGroupId 取一行 + 按 taskId Query 子 run(纯 DDB);要打区域性端点的只有「取消」,而那条路径按**每条 run 自己的 targetId** 建客户端(lib/monitor/run-cancel.ts,判据钉死)",

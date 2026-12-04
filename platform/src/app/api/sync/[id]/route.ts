@@ -18,6 +18,7 @@ import { validateSyncCapabilityFields, whereOf, syncTaskUsesRunDate } from "@/li
 import { validateSyncGlueVersion } from "@/lib/sync/glue-version";
 // 自带 Table Bucket 的准入(保存与启动同一份判定)
 import { tableBucketSaveRejection } from "@/lib/sync/table-bucket";
+import { applyIncrementalDefaults } from "@/lib/sync/incremental-defaults";
 import { getProvider, isDataSourceType } from "@/lib/datasource-spi/registry";
 // 保存也要让 Glue 脚本跟上定义(作业已存在时)—— 与启动路径同一个作者 ensureGlueSyncJob;收养同一规则
 import { ensureGlueSyncJob } from "@/lib/sync/start-run";
@@ -76,11 +77,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
   // 实时(CDC)任务通道恒为 DMS——编辑时同样兜底(取本次或现存 syncMode 判定)。
   const effectiveSyncMode = body.syncMode ?? current.syncMode;
   if (effectiveSyncMode === "realtime") body.channel = "dms";
-  // B7-FIX: 同 POST,规整增量字段 incrementalConfig.{field,startValue} → 顶层 incrementalColumn/Value。
-  if (effectiveSyncMode === "incremental" && body.incrementalConfig) {
-    if (body.incrementalColumn == null && body.incrementalConfig.field) body.incrementalColumn = body.incrementalConfig.field;
-    if (body.incrementalValue == null && body.incrementalConfig.startValue != null) body.incrementalValue = body.incrementalConfig.startValue;
-  }
+  // 与新建同一条规整:顶层没有增量字段 / 水位时从定义里取(唯一作者 lib/sync/incremental-defaults.ts)。
+  applyIncrementalDefaults(body, effectiveSyncMode);
   if (Object.keys(body).length === 0) return NextResponse.json({ error: "无更新字段" }, { status: 400 });
   // 🔴 生产上线批次 A:按「改完之后」的整条任务校验写模式 + 确认清单,并提前告知会被整表清空的非平台表。
   const merged = { ...current, ...body } as Record<string, unknown>;

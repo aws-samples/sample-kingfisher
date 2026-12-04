@@ -37,7 +37,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
-PROFILE="${1:-temp-account}"; shift || true
+PROFILE="${1:-example-profile}"; shift || true
 REGION="us-east-1"; REGION2="us-west-2"
 case "${1:-}" in ""|--*) ;; *) REGION="$1"; shift;; esac
 case "${1:-}" in ""|--*) ;; *) REGION2="$1"; shift;; esac

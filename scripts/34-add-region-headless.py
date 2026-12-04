@@ -3,7 +3,7 @@
 34-add-region-headless.py —— **用页面向导**在一个新 region 里从零拉起执行环境(注册 → 部署 → 放行 →
 检测初始化 → 启用),幂等,可复用。
 
-    python3 scripts/34-add-region-headless.py --profile temp-account --region us-west-2
+    python3 scripts/34-add-region-headless.py --profile example-profile --region us-west-2
       [--components redshift,dms,flink,airflow-serverless] [--home-region us-east-1]
       [--no-enable-region]        # 不自动跑 redeploy-platform 放行(默认会跑)
       [--build-budget 3900] [--shots qa-game/shots-addregion]
@@ -144,7 +144,7 @@ def run_redeploy(profile: str, home_region: str) -> tuple[bool, str]:
 
 async def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="temp-account")
+    ap.add_argument("--profile", default="example-profile")
     ap.add_argument("--region", required=True, help="要装执行环境的 region(如 us-west-2)")
     ap.add_argument("--home-region", default=os.environ.get("KF_HOME_REGION", "us-east-1"))
     ap.add_argument("--components", default=",".join(DEFAULT_COMPONENTS),

@@ -20,7 +20,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 REGION2="${3:-us-west-2}"
 # 域外对照区:用来判「第三个 region 到底能不能用」(段 w5a 需要它)
@@ -32,6 +32,44 @@ ok()   { printf '  \033[1;32m✅\033[0m %s\n' "$*"; }
 bad()  { printf '  \033[1;31m❌\033[0m %s\n' "$*"; HARD=$((HARD+1)); }
 soft() { printf '  \033[1;33m⚠️\033[0m %s\n' "$*"; SOFT=$((SOFT+1)); }
 sec()  { printf '\n\033[1;36m== %s ==\033[0m\n' "$*"; }
+
+# ── 写探测的公共件 ──────────────────────────────────────────────────────────────
+# 2026-11-30:三个账号同一秒起跑体检,探针桶按秒起名(桶名在所有 AWS 账号之间全球唯一)⇒ 互相撞名,
+#   而脚本把任何建桶失败都读成「这个区被拒」⇒ 能用的区被报成硬失败;三次运行还共用同一个报错文件。
+#   规则:① 探针对象的名字带本次运行的随机段 ② 报错文件每次运行一份 ③ 失败按错误码分三类,只有「被拒」才是这条路被禁:
+#     被拒     —— AccessDenied 一类,以及认不出的错误(原话照打,宁可报被拒也不放行)
+#     名字被占 —— 换一个名字马上再试
+#     瞬时错   —— 限流 / 服务端 5xx / 连不上端点:等一下再试
+#   试了 PROBE_TRIES 次仍是后两类 ⇒ 如实说「没量出来」,不说「被拒」。
+PROBE_TRIES=4
+ERRF="$(mktemp)"; trap 'rm -f "$ERRF"' EXIT
+rand_hex() {
+  local h; h=$(od -An -N4 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+  [ "${#h}" -eq 8 ] || h=$(printf '%04x%04x' "$RANDOM" "$RANDOM")
+  printf '%s' "$h"
+}
+uniq_tag() { printf '%s-%s' "$(date +%s)" "$(rand_hex)"; }
+# AWS 的报错原话里会带完整账号号(「User: arn:aws:sts::<账号>:assumed-role/…」)⇒ 一律脱敏成尾 4 位
+aws_err() { head -c 300 "$ERRF" | tr -d '\n' | sed "s/${ACCT:-000000000000}/…${ACCT: -4}/g"; }
+classify_err() {   # 读 $ERRF,回显 denied | name-taken | transient
+  local code; code=$(sed -n 's/.*An error occurred (\([A-Za-z0-9._]*\)).*/\1/p' "$ERRF" | head -n 1)
+  case "$code" in
+    BucketAlreadyExists|BucketAlreadyOwnedByYou|OperationAborted|EntityAlreadyExists) echo name-taken ;;
+    SlowDown|Throttling|ThrottlingException|TooManyRequestsException|RequestLimitExceeded|ServiceUnavailable|InternalError|InternalFailure|RequestTimeout|RequestTimeoutException) echo transient ;;
+    "") if grep -qiE 'could not connect|connect timeout|read timeout|connection was closed|connection reset|timed out' "$ERRF"; then echo transient; else echo denied; fi ;;
+    *) echo denied ;;
+  esac
+}
+# 一次写探测失败之后:回 0 = 值得再试(名字被占 ⇒ 调用方换名;瞬时错 ⇒ 这里先等),回 1 = 被拒,不用再试。$1 = 第几次;结论类别留在 LAST_KIND。
+LAST_KIND=""
+should_retry() {
+  LAST_KIND=$(classify_err)
+  case "$LAST_KIND" in
+    name-taken) return 0 ;;
+    transient) if [ "$1" -lt "$PROBE_TRIES" ]; then sleep $(( $1 * 2 )); fi; return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 sec "0) 身份(🔴 必须是你被授权写的那个 profile —— 凭证存在 ≠ 有授权)"
 IDENT=$(aws sts get-caller-identity $P --region "$REGION" --output json 2>&1) || true
@@ -77,20 +115,37 @@ for R in "$REGION" "$REGION2"; do
 done
 
 sec "4) IAM 建角色(平台要建几十个角色;⚠️ 探测的 --description 不许写中文,IAM 该字段只收 Latin)"
-RN="bgp-preflight-probe-$(date +%s)"
-if aws iam create-role $P --role-name "$RN" --description "preflight probe" \
-     --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
-     >/dev/null 2>&1; then
+ROLE_MADE=""; LAST_KIND=""
+for N in $(seq 1 "$PROBE_TRIES"); do
+  RN="bgp-preflight-probe-$(uniq_tag)"
+  if aws iam create-role $P --role-name "$RN" --description "preflight probe" \
+       --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
+       >/dev/null 2>"$ERRF"; then
+    ROLE_MADE=1; break
+  fi
+  should_retry "$N" || break
+done
+if [ -n "$ROLE_MADE" ]; then
   aws iam delete-role $P --role-name "$RN" >/dev/null 2>&1 && ok "可建角色(已删除探针角色)" || soft "角色建出来了但删不掉:$RN(手工清)"
+elif [ "$LAST_KIND" = "denied" ]; then
+  bad "不能建 IAM 角色 ⇒ 整个部署没戏:$(aws_err)"
 else
-  bad "不能建 IAM 角色 ⇒ 整个部署没戏"
+  bad "建 IAM 角色没量出来(不是被拒;试了 $PROBE_TRIES 次,最后一次 $LAST_KIND)⇒ 重跑体检:$(aws_err)"
 fi
 
 sec "5) 🔴 Cognito 管理写(最常被裁、而且失败得最晚 —— 在第 11 步)"
-PID=$(aws cognito-idp create-user-pool $P --region "$REGION" --pool-name "bgp-preflight-$(date +%s)" \
-        --query 'UserPool.Id' --output text 2>/dev/null || true)
-if [ -z "$PID" ] || [ "$PID" = "None" ]; then
-  bad "连 CreateUserPool 都不行 ⇒ 见 RUNBOOK §3(引导 Lambda 路径 B)"
+PID=""; LAST_KIND=""
+for N in $(seq 1 "$PROBE_TRIES"); do
+  PID=$(aws cognito-idp create-user-pool $P --region "$REGION" --pool-name "bgp-preflight-$(uniq_tag)" \
+          --query 'UserPool.Id' --output text 2>"$ERRF" || true)
+  if [ -n "$PID" ] && [ "$PID" != "None" ]; then break; fi
+  PID=""
+  should_retry "$N" || break
+done
+if [ -z "$PID" ] && [ "$LAST_KIND" = "denied" ]; then
+  bad "连 CreateUserPool 都不行 ⇒ 见 RUNBOOK §3(引导 Lambda 路径 B):$(aws_err)"
+elif [ -z "$PID" ]; then
+  bad "CreateUserPool 没量出来(不是被拒;试了 $PROBE_TRIES 次,最后一次 $LAST_KIND)⇒ 重跑体检:$(aws_err)"
 else
   FAIL=""
   aws cognito-idp create-group $P --region "$REGION" --user-pool-id "$PID" --group-name probe >/dev/null 2>&1 || FAIL="$FAIL CreateGroup"
@@ -149,20 +204,40 @@ done
 
 sec "9) 🔴 region 放行面(只读探测不可信 —— 用**可逆的真写**量:建桶即删)"
 # 「被拒」≠「这条路被禁」:要逐个 region 量。第三个 region 通不通决定段 w5a 是真跑还是只能登记。
-for R in "$REGION" "$REGION2" "$REGION3"; do
-  B="bgp-scp-probe-$(date +%s)-$R"
-  if [ "$R" = "us-east-1" ]; then CBC=(); else CBC=(--create-bucket-configuration "LocationConstraint=$R"); fi
-  if aws s3api create-bucket $P --bucket "$B" --region "$R" "${CBC[@]}" >/dev/null 2>/tmp/kf-scp-$R.err; then
-    aws s3api delete-bucket $P --bucket "$B" --region "$R" >/dev/null 2>&1
-    ok "$R 可写(探针桶已删)"
-  else
-    # AWS 的报错文本里会带完整账号号(「User: arn:aws:sts::<账号>:assumed-role/…」)⇒ 一律脱敏成尾 4 位
-    MSG=$(head -c 200 "/tmp/kf-scp-$R.err" | tr -d '\n' | sed "s/$ACCT/…${ACCT: -4}/g")
-    if [ "$R" = "$REGION3" ]; then
-      soft "$R 被拒(组织策略?)⇒ 第三个 region 这轮做不出来,段 w5a 只能**如实登记成环境限制**:$MSG"
-    else
-      bad "$R 被拒 —— 这是要用的区!:$MSG"
+# 回 0 = 可写 / 1 = 被拒 / 2 = 没量出来(名字被占或瞬时错,试了 PROBE_TRIES 次都没量成);原话在 PROBE_MSG,没删掉的探针桶在 PROBE_LEFT。
+probe_region_write() {
+  local r="$1" b n d
+  PROBE_MSG=""; PROBE_LEFT=""; LAST_KIND=""
+  if [ "$r" = "us-east-1" ]; then CBC=(); else CBC=(--create-bucket-configuration "LocationConstraint=$r"); fi
+  for n in $(seq 1 "$PROBE_TRIES"); do
+    b="bgp-scp-probe-$(uniq_tag)-$r"   # 桶名全球唯一 ⇒ 每次尝试一个新名字
+    if aws s3api create-bucket $P --bucket "$b" --region "$r" "${CBC[@]}" >/dev/null 2>"$ERRF"; then
+      for d in 1 2 3; do   # 刚建出来的桶偶尔要等一下才删得掉
+        aws s3api delete-bucket $P --bucket "$b" --region "$r" >/dev/null 2>"$ERRF" && return 0
+        sleep $(( d * 2 ))
+      done
+      PROBE_LEFT="$b"; PROBE_MSG="$(aws_err)"
+      return 0
     fi
+    PROBE_MSG="$(aws_err)"
+    should_retry "$n" || return 1
+  done
+  return 2
+}
+for R in "$REGION" "$REGION2" "$REGION3"; do
+  RC=0; probe_region_write "$R" || RC=$?
+  if [ "$RC" = 0 ] && [ -z "$PROBE_LEFT" ]; then
+    ok "$R 可写(探针桶已删)"
+  elif [ "$RC" = 0 ]; then
+    soft "$R 可写,但探针桶没删掉:$PROBE_LEFT(手工清):$PROBE_MSG"
+  elif [ "$RC" = 1 ] && [ "$R" = "$REGION3" ]; then
+    soft "$R 被拒(组织策略?)⇒ 第三个 region 这轮做不出来,段 w5a 只能**如实登记成环境限制**:$PROBE_MSG"
+  elif [ "$RC" = 1 ]; then
+    bad "$R 被拒 —— 这是要用的区!:$PROBE_MSG"
+  elif [ "$R" = "$REGION3" ]; then
+    soft "$R 没量出来(不是被拒;试了 $PROBE_TRIES 次,最后一次 $LAST_KIND)⇒ 第三个 region 能不能用这轮不知道,重跑体检再看:$PROBE_MSG"
+  else
+    bad "$R 没量出来(不是被拒;试了 $PROBE_TRIES 次,最后一次 $LAST_KIND)—— 这是要用的区,重跑体检:$PROBE_MSG"
   fi
 done
 

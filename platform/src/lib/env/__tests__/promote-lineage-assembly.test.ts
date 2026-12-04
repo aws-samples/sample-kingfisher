@@ -2,8 +2,10 @@
 //   版本服务 / 审批服务 / 发布服务之间**不 mock**,钉的是落库事实:
 //   ① 首次发布在目标环境新建一份并写下发布痕迹(promotedFrom / promotedAt / promotedBy / sourceId / sourceVersion),源行得到 lineageId;
 //   ② 再发一次是更新同一份(幂等),痕迹刷新;
-//   ③ 从 prod 那份再发到 staging 时,prod 的痕迹**不被带走**(PROMOTE_EXCLUDE),staging 的痕迹指向 prod;
-//   ④ lineageStatus 按 lineage 列出三个环境各一行,当前环境标 current,待批准的 deploy 审批挂到目标环境。
+//   ③ 从 prod 那份再发到 staging 时,prod 的痕迹**不被带走**(环境身份与发布痕迹不随发布走),staging 的痕迹指向 prod;
+//   ④ lineageStatus 按 lineage 列出三个环境各一行,当前环境标 current,待批准的 deploy 审批挂到目标环境
+//      (这里的两张是升级前建的单:没有记内容指纹与版本号 ⇒ 「内容与当前相同」答否、不带版本号;没有传看的人 ⇒ 不能撤回)。
+//   同一对象在途只有一张 / 按申请时的那一版发布 / 收口 / 运行期状态不随发布走,在同目录 promote-request-assembly.test.ts。
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 type Item = Record<string, any>;
@@ -123,7 +125,8 @@ describe("lineageStatus", () => {
     expect(by.dev).toMatchObject({ id: "job-dev", current: true, pendingApproval: null });
     expect(by.prod).toMatchObject({ id: a.targetId, current: false, promotedFrom: "dev", promotedBy: "alice", sourceVersion: 2, pendingApproval: null });
     expect(by.staging).toMatchObject({ id: null, current: false });
-    expect(by.staging.pendingApproval).toEqual({ approvalId: "ap-1", requestedBy: "dave", requestedAt: "2026-10-19T08:00:00.000Z" });
+    // 这张单是没记申请时那一版的旧单(payload 里没有内容指纹)⇒ 「是不是现在这份内容」答不出来,如实为 null,不猜成 false
+    expect(by.staging.pendingApproval).toEqual({ approvalId: "ap-1", requestedBy: "dave", requestedAt: "2026-10-19T08:00:00.000Z", sameAsCurrent: null, canWithdraw: false });
     // 从 prod 那份看回来:current 换成 prod,dev 行仍能找到源
     const back = await lineageStatus("etl-job", a.targetId);
     expect(back.current).toEqual({ env: "prod", id: a.targetId });

@@ -33,7 +33,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
-PROFILE="${1:-temp-account}"; shift || true
+PROFILE="${1:-example-profile}"; shift || true
 REGION="${1:-us-east-1}"; case "${1:-}" in --*) ;; *) shift || true;; esac
 
 STAGE=all; ONLY=""; SEED=auto; SCALE=20000; ONLY_TARGETS=""

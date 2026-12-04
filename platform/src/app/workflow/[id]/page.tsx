@@ -21,6 +21,8 @@ import { useT } from "@/lib/i18n/useT";
 // 2026-11-04(B):错误信封文案的唯一读法(`xxx.error` 可能是 apiError / 非 JSON 信封拦截器的对象信封,直接递给 antd ⇒ React error #31 ⇒ 零提示)
 import { errorMessageOf } from "@/lib/http/error-envelope";
 import { writeJson } from "@/lib/http/write-json";
+// 「画布定义变了没有」的规整口径:未保存改动的检测与「发布到环境」的内容指纹共用一份
+import { normalizeDag } from "@/lib/workflow/normalize-dag";
 import { NODE_REGISTRY, PALETTE_NODE_TYPES } from "@/lib/workflow/node-registry";
 // Airflow 控制台入口收成平台 admin 专用(服务端已硬拦,这里只是不让人白点)
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -47,17 +49,6 @@ function sortRunsByTime(runs: any[]): any[] {
     const ta = Date.parse(a?.startedAt || "") || 0;
     const tb = Date.parse(b?.startedAt || "") || 0;
     return tb - ta;
-  });
-}
-
-// L5：稳定地序列化 DAG（仅 id/type/position/data + 边端点），用于"未保存更改"检测——
-// 忽略 ReactFlow 的瞬时字段（selected/dragging/尺寸）与亚像素抖动。
-function normalizeDag(nodes: any[], edges: any[]): string {
-  return JSON.stringify({
-    n: (nodes || []).map((x) => ({ id: x.id, type: x.type, x: Math.round(x.position?.x || 0), y: Math.round(x.position?.y || 0), data: x.data || {} })),
-    // 33-B: 纳入 sourceHandle(branch 多出口的"分支归属"),否则改分支路由不触发"未保存"。
-    // 现有边无 sourceHandle → undefined → JSON.stringify 忽略 → 与旧快照字节一致,不误判 dirty。
-    e: (edges || []).map((x) => ({ s: x.source, t: x.target, h: x.sourceHandle ?? undefined })),
   });
 }
 

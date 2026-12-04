@@ -4,7 +4,7 @@
 并(stage=run/all)把它们真跑到成功:数据源 → 同步任务 → 三引擎离线 ETL → 编排(发布 + 定时 + 触发一次)
 → 数据治理(质量规则 + 评估)→ 数据建模(码表落地 / 维度表应用)。
 
-    python3 scripts/31-showcase-region.py --profile temp-account --target tgt_usw2_a [--stage create|run|all]
+    python3 scripts/31-showcase-region.py --profile example-profile --target tgt_usw2_a [--stage create|run|all]
 
 为什么有这个脚本(用户 2026-09-18 原话:「造数据、跑数据、计算、ETL、编排、数据治理、数据建模,
 这些都全部在多个 region 下发执行,都要成功」,而他打开网站切到第二个区看到的是**空的**):
@@ -379,7 +379,7 @@ def wait_ddb_runs(ddb_home, task_id: str, since_iso: str, budget: int, label: st
 # ── 主流程 ─────────────────────────────────────────────────────────────────────
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="temp-account")
+    ap.add_argument("--profile", default="example-profile")
     ap.add_argument("--target", required=True, help="执行环境 id,如 tgt_home / tgt_usw2_a")
     ap.add_argument("--stage", default="all", choices=["create", "run", "all"])
     ap.add_argument("--home-region", default=os.environ.get("KF_HOME_REGION", "us-east-1"))

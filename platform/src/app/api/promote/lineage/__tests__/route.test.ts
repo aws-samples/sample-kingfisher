@@ -48,6 +48,20 @@ describe("GET /api/promote/lineage", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.data.envs[0]).toMatchObject({ env: "dev", current: true });
-    expect(svc.lineageStatus).toHaveBeenCalledWith("etl-job", "j1");
+    // 连同「谁在看、能不能审批」一起交给它:页面据此决定给不给「撤回申请」。普通成员 ⇒ 不能审批
+    expect(svc.lineageStatus).toHaveBeenCalledWith("etl-job", "j1", { username: "u", canDecide: false });
+  });
+  it("看的人能审批(平台管理员;或研发经理且是本项目负责人)⇒ canDecide 为真;研发经理不是负责人 ⇒ 为假", async () => {
+    vs.loadResource.mockResolvedValue({ jobId: "j1", projectId: "p" });
+    svc.lineageStatus.mockResolvedValue({ lineageId: "j1", envs: [] });
+    guard.guardResourceAccess.mockResolvedValue({ identity: { username: "root", groups: ["bgp-admin"] }, role: "viewer" });
+    await GET(req("?type=etl-job&id=j1"));
+    expect(svc.lineageStatus).toHaveBeenLastCalledWith("etl-job", "j1", { username: "root", canDecide: true });
+    guard.guardResourceAccess.mockResolvedValue({ identity: { username: "mgr", groups: ["bgp-manager"] }, role: "owner" });
+    await GET(req("?type=etl-job&id=j1"));
+    expect(svc.lineageStatus).toHaveBeenLastCalledWith("etl-job", "j1", { username: "mgr", canDecide: true });
+    guard.guardResourceAccess.mockResolvedValue({ identity: { username: "mgr", groups: ["bgp-manager"] }, role: "editor" });
+    await GET(req("?type=etl-job&id=j1"));
+    expect(svc.lineageStatus).toHaveBeenLastCalledWith("etl-job", "j1", { username: "mgr", canDecide: false });
   });
 });

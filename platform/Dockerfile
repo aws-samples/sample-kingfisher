@@ -17,7 +17,7 @@ ARG BGP_BUILD_PRODUCT_COMMIT=""
 ARG BGP_BUILD_PRODUCT_COMMIT_AT=""
 ARG BGP_BUILD_VERSION=""
 ENV BGP_BUILD_RELEASE_TAG=$BGP_BUILD_RELEASE_TAG BGP_BUILD_PRODUCT_COMMIT=$BGP_BUILD_PRODUCT_COMMIT BGP_BUILD_PRODUCT_COMMIT_AT=$BGP_BUILD_PRODUCT_COMMIT_AT BGP_BUILD_VERSION=$BGP_BUILD_VERSION
-# ProtoShield(checkov CKV_DOCKER_3):容器以非 root 的 node 用户运行;产物按 node:node 拷入,Next 运行期要写 .next/cache。
+# 安全扫描(checkov CKV_DOCKER_3):容器以非 root 的 node 用户运行;产物按 node:node 拷入,Next 运行期要写 .next/cache。
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static

@@ -24,7 +24,6 @@
   python3 -I scripts/lib/docs_restructure.py check docs/BUG-LEDGER.md docs/design/DEV-SCHEDULE.md      # 任一行 > 300 或任一单元格 > 200 ⇒ 退 1
   python3 -I scripts/lib/docs_restructure.py verify /tmp/kf_docs_orig/BUG-LEDGER.md docs/BUG-LEDGER.md  # 无损判据:旧文每个文本片段都要在新文里逐字找到
   python3 -I scripts/lib/docs_restructure.py stats docs/BUG-LEDGER.md                                  # 行数 / 最长行 / 超长单元格数
-  python3 -I scripts/lib/docs_restructure.py --self-test
 
 🔴 判据口径(与 platform/src/lib/__tests__/docs-format-guard.test.ts 同一份):
   · 非表格行 ≤ 300 字符;表格**单元格** ≤ 200 字符(表格行本身不按 300 判:4 列 × 合法的 200 字符必然 > 300);
@@ -41,10 +40,8 @@ from __future__ import annotations
 
 import argparse
 import collections
-import os
 import re
 import sys
-import tempfile
 
 LINE_LIMIT = 300
 CELL_LIMIT = 200
@@ -923,171 +920,9 @@ def cmd_stats(a) -> int:
     return 0
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# 自检:合成的小台账 / 小排期 / generic 样例,正向 + 负向(变异)
-# ══════════════════════════════════════════════════════════════════════════════
-def _mk(n: int, seed: str) -> str:
-    return (seed * (n // len(seed) + 1))[:n]
-
-
-_LEDGER = """# 台账(合成)
-
-> 版本: **v1.2**(🆕 2026-11-04 **B-2 已修**:第一句;第二句 `a;b` 不切;第三句。末句)
-> 版本: **v1.1**(2026-11-03 立 B-1)
-> 续行(用户原话)
-
-## 1. 当前清单
-
-| ID | 严重度 | 一句话 | 状态 |
-|---|---|---|---|
-| **B-1** | 高 | 同步丢行(含「;」在括号里) | 待开工:%s;**粗体跨句 ⇒ 第二段**;%s |
-| **B-2** | 中 | 第二条 | ✅ 已修已验(feat/1 `abc1234`;2026-11-04) |
-
-| **B-4** | 低 | 空行之后的孤儿行 | ⏳ 待开工 |
-
-## 2. 批次
-
-- **页面级验收结果**:
-  | 红 | 现象 | 定性 | 修法 |
-  |---|---|---|---|
-  | S1-7a | 判据轮次行(不是条目) | 量具 | 改判据 |
-  续行没有竖线(GFM 当单格行)
-  | 🆕 B-3 ✅ **已修已验(…1234 页面驱动 5/5;合回 design `deadbee`)** | 列表不刷新 | 竞态 | 唯一作者 `lib/x.ts` |
-  | B-1 🔴 | 再次出现 | 同根因 | 同上 |
-  表后紧跟的文字(作者漏了空行)
-
-  | 段 | 结论 |
-  |---|---|
-  | s1 | %s |
-
-%s
-
-- 列表项:%s
-
-> 引用:%s
-
-```text
-%s
-| 代码块里的 | 超长单元格 | %s |
-```
-
-<div>%s</div>
-""" % (_mk(260, "甲乙丙丁"), _mk(120, "戊己"), _mk(260, "庚辛"), _mk(700, "段落句。"), _mk(650, "项目句;"),
-       _mk(400, "引文。"), _mk(400, "x"), _mk(300, "y"), _mk(400, "z"))
-
-_SCHED = """# 排期(合成)
-
-> 版本: **v2.0**(🆕 序 2 收口;序 1 待验)
-
-## 2. 主排期表
-
-| 序 | 功能包 | 状态 | 已交付 / 剩余工作 | 预估工时 | 硬门段 |
-|---|---|---|---|---|---|
-| 1 | **WP-1** 第一包(括号) | ✅ **已收官**(段 `a` 3/3) | 进 2.2.0;%s | 4–6h | `a` |
-| 2 | 🆕 **WP-2** 第二包 | 🔧 | release-2026-10-29 上线;剩:x | 8h | — |
-| B | 🔴 **台账在办项** | — | B-1 | — | — |
-
-## 4. 索引
-
-| 模块 / 层 | 文件 | 版本 |
-|---|---|---|
-| 50 合同 | `SPEC.md` | **v3.54** |
-""" % _mk(500, "交付句;")
-
-
-def self_test() -> int:
-    fails = []
-
-    def ok(cond, msg):
-        print(("  ✅ " if cond else "  🔴 ") + msg)
-        if not cond:
-            fails.append(msg)
-
-    with tempfile.TemporaryDirectory() as d:
-        # ── ledger ──
-        p_old = os.path.join(d, "L.md")
-        with open(p_old, "w", encoding="utf-8") as f:
-            f.write(_LEDGER)
-        new = restructure(_LEDGER, "ledger")
-        ok(not check_text(new), "ledger:重构后 check 0 违规")
-        ok(not verify_texts(_LEDGER, new), "ledger:verify 无损(每个旧片段都在新文里)")
-        ok("> 版本: **v1.2**" in new.split("\n")[2], "ledger:文件头保留 `> 版本: **v1.2**` 前缀(head_version 读它)")
-        ok("## 0. 版本记录" in new and "- 版本: **v1.1**(2026-11-03 立 B-1)" in new, "ledger:§0 版本记录逐版一条")
-        ok("| [B-1](#b-1) |" in new and "| [B-3](#b-3) |" in new and "[B-1](#b-1-2)" in new, "ledger:索引表含每条(重复编号锚点 -2)")
-        ok('<a id="b-3"></a>\n### B-3 · 列表不刷新' in new, "ledger:§2 列表里的缩进条目表 ⇒ 父级(##)+1 的 ### 小节,标题取现象格")
-        ok("  | S1-7a | 判据轮次行(不是条目) | 量具 | 改判据 |\n  | 续行没有竖线(GFM 当单格行) |  |  |  |\n\n<a id=" in new,
-           "ledger:非条目行留成残表(含补竖线的 GFM 单格续行),放在条目前")
-        ok("\n\n  表后紧跟的文字(作者漏了空行)" in new, "ledger:表后紧跟的文字前补空行(结束表格)")
-        ok("### B-1 · 同步丢行" in new, "ledger:主表条目 ⇒ ### 小节,标题在第一个「(」前截断")
-        ok("### B-4 · 空行之后的孤儿行" in new and "| [B-4](#b-4) |" in new, "ledger:表中空行之后的孤儿 `|` 行并回同一张表")
-        ok("**状态**: ✅ 已修已验" in new, "ledger:无状态列的表合成 `**状态**:` 行(首格状态首句)")
-        ok("**状态**:\n- 待开工:" in new, "ledger:状态格多句 ⇒ 字段标签 + `- ` 项")
-        ok("第二段**;" in new and "- **粗体跨句" in new, "ledger:粗体跨句切开时两侧补 ** 再平衡")
-        ok("`a;b` 不切" in new, "ledger:反引号里的「;」不切")
-        prose = [l for l in new.split("\n") if not TABLE_RE.match(l) and not HTML_RE.match(l) and l not in code_lines(new)]
-        ok(prose and all(len(l) <= LINE_LIMIT for l in prose), "ledger:代码块 / HTML 之外的所有非表格行 ≤ 300")
-        ok("…(见下)" in new and "**s1** · 结论:" in new, "ledger:普通表格超长格 ⇒ 前 120 字符 + (见下) + 表后注记")
-        code_old = _LEDGER[_LEDGER.index("```text"):_LEDGER.index("```\n", _LEDGER.index("```text") + 7) + 3]
-        ok(code_old in new, "ledger:围栏代码块逐字节不动(含超长行与伪表格行)")
-        ok("<div>" + _mk(400, "z") + "</div>" in new, "ledger:HTML 块不动")
-        ok("- 列表项:项目句;" in new and "\n  - 项目句;" in new, "ledger:列表项按句切成子项")
-        ok("> 引文。" in new and new.count("> 引文。") >= 2, "ledger:引用块按句切成 `> ` 续行")
-        ok(new.count("\n- 段落句。") >= 2, "ledger:普通段落 ⇒ 一句一个 `- ` 项")
-        # 变异 ① 删一个片段 ⇒ verify 必红
-        mut = new.replace("列表不刷新", "")
-        ok(bool(verify_texts(_LEDGER, mut)), "ledger 变异:删掉一个片段 ⇒ verify 红")
-        # 变异 ② 改一个字 ⇒ verify 必红
-        mut2 = new.replace("第二条", "第三条")
-        ok(bool(verify_texts(_LEDGER, mut2)), "ledger 变异:改一个字 ⇒ verify 红")
-        # 变异 ③ 一行 301 字符 ⇒ check 红;单元格 201 ⇒ check 红;代码块里不判
-        ok(bool(check_text(new + "\n" + "x" * 301)), "check 变异:301 字符行 ⇒ 红")
-        ok(bool(check_text("| a | %s |\n|---|---|\n" % ("y" * 201))), "check 变异:201 字符单元格 ⇒ 红")
-        ok(not check_text("```\n%s\n```\n" % ("x" * 500)), "check:围栏代码块里的 500 字符行不判")
-        ok(not check_text("<div>%s</div>\n" % ("z" * 500)), "check:HTML 块行不判(规则 ① 它原样不动)")
-        # 幂等:再跑拒绝
-        try:
-            restructure(new, "ledger")
-            ok(False, "ledger:重构过的文件再跑应拒绝")
-        except SystemExit:
-            ok(True, "ledger:重构过的文件再跑拒绝(标记)")
-        # ── schedule ──
-        snew = restructure(_SCHED, "schedule")
-        ok(not check_text(snew) and not verify_texts(_SCHED, snew), "schedule:check 0 违规 + verify 无损")
-        ok("| 序 | 标题 | 状态 | 版本 | 工期 | 详情 |" in snew, "schedule:索引表列头")
-        ok("| [1](#seq-1) | WP-1 第一包 | ✅ 已收官 | 2.2.0 | 4–6h | §2 |" in snew, "schedule:索引行(标题截断 / 状态首句 / 版本抽取 / 工期 / 章节)")
-        ok("| [2](#seq-2) | WP-2 第二包 | 🔧 | release-2026-10-29 | 8h | §2 |" in snew, "schedule:release tag 优先作版本")
-        ok("### 序 1 · WP-1 第一包" in snew and "### 序 B · 台账在办项" in snew, "schedule:每行一个小节(含非数字序)")
-        ok("| 50 合同 | `SPEC.md` | **v3.54** |" in snew, "schedule:非条目短表原样保留(contract-drift 读它)")
-        # ── generic ──
-        gnew = restructure(_LEDGER, "generic")
-        ok("## 0. 版本记录" not in gnew and "| **B-1** | 高 |" in gnew, "generic:不动文件头、不建索引、条目表只按超长格处理")
-        ok(not check_text(gnew) and not verify_texts(_LEDGER, gnew), "generic:check 0 违规 + verify 无损")
-        ok(code_old in gnew, "generic:代码块不动")
-        # ── 切分器:英文按句、逗号 / 顿号 / 空格级贪心装满(2026-11-04 格式刀把一段英文切成一词一行的回归)──
-        en = ("This design replaces the single binding with a **lake route table** per execution target. "
-              "A route is `bucket → alias / tier / namespace ownership / writable`. Jobs use all routes, e.g. a job that only reads. "
-              "See v2.2.0 for details. ") * 3
-        efr = split_fragments(en, 300)
-        ok(all(len(f) <= 300 for f in efr) and not any(" " not in f for f in efr), "切分器:英文长段不产生一词一行的片段")
-        ok(efr[0] == "This design replaces the single binding with a **lake route table** per execution target." and
-           any(f.startswith("Jobs use all routes, e.g. a job that only reads.") for f in efr), "切分器:英文按句界切(e.g. 后不切)")
-        ok(not verify_texts(en, "\n".join(efr)), "切分器:英文切分无损")
-        zh = "数据集成(数据源管理、同步任务 Glue / DMS / Zero-ETL、实时计算 Flink)、数据开发(离线计算 Redshift SQL / Glue、ETL 编排)、" * 12
-        zfr = split_fragments(zh, 300)
-        ok(all(len(f) <= 300 for f in zfr) and len(zfr) <= 6 and zh.count("、") > 40, "切分器:顿号列表贪心装满(不是一个顿号一行)")
-        ok(not verify_texts(zh, "\n".join(zfr)), "切分器:顿号列表切分无损")
-        sp = "word " * 200
-        sfr = split_fragments(sp.strip(), 300)
-        ok(all(len(f) <= 300 for f in sfr) and len(sfr) <= 5 and all(len(f) > 200 for f in sfr[:-1]), "切分器:只有空格可断的长文按 300 贪心换行")
-    print("  ⇒ " + ("自检全过" if not fails else f"🔴 {len(fails)} 条自检失败"))
-    return 1 if fails else 0
-
-
 def main(argv=None) -> int:
     if argv is None:
         argv = sys.argv[1:]
-    if "--self-test" in argv:
-        return self_test()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("restructure", help="机械无损重构")

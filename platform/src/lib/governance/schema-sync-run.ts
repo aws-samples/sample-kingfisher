@@ -1,6 +1,6 @@
 // 治理目录「同步列信息」(sync-redshift-schema)的运行记录(唯一作者)。
 //
-// 【缺陷原形(2026-10-13 temp-account,s38 复跑 71d)】POST /api/governance/sync-redshift-schema 是同步长调用:
+// 【缺陷原形(2026-10-13 example-profile,s38 复跑 71d)】POST /api/governance/sync-redshift-schema 是同步长调用:
 //   Redshift 列回填 + 每个 S3 Tables 表桶(平台表桶 + 已登记外部桶)逐命名空间 Athena 列回填串行跑,
 //   ALB 空闲超时 60s ⇒ 这一次超了回 **504**,而工作在后台做完了(治理目录里已有那张表)⇒ 用户按一次看到「同步失败」。
 // 【修法】这里自带一套「最多等 45s,没做完 202 带 runId,页面轮询 GET」的治理专用协议。

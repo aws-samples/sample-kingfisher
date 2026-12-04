@@ -7,7 +7,7 @@
 #   所以放在每次平台栈部署之后(scripts/redeploy-platform.sh 第 4 步)与 sls 段:任何一条不是 allowed 就红,不许带着它收工。
 #
 # 用法:
-#   python3 scripts/iam-simulate-gate.py --profile temp-account --home-region us-east-1 --regions us-east-1,us-west-2 [--probe-region <区>|none] [--role-arn …] [--json]
+#   python3 scripts/iam-simulate-gate.py --profile example-profile --home-region us-east-1 --regions us-east-1,us-west-2 [--probe-region <区>|none] [--role-arn …] [--json]
 #   退出码 0 = 全 allowed;1 = 有真红(平台缺权 / 我方策略自己拒 / 模拟失败);2 = 用法或环境错误;
 #          4 = 无真红,但有若干行**在本账号里验不了**(被账号所在组织的 SCP 拦住 ⛔;或 `--probe-region none` ⇒ any-region 轴没有探测区 ⚠️)。
 #   `--probe-region none`:放行清单已覆盖本账号能挑出的每一个区时由 redeploy-platform.sh 传入
@@ -132,7 +132,7 @@ def verdict_code(denied, blocked, unverified):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="temp-account")
+    ap.add_argument("--profile", default="example-profile")
     ap.add_argument("--home-region", default="us-east-1")
     ap.add_argument("--regions", default="us-east-1", help="执行 region 列表(含 home),逗号分隔")
     ap.add_argument("--probe-region", default="eu-central-1",

@@ -9,7 +9,8 @@
 #
 #   🔴 模式必填(唯一作者 infra/lib/shared/deploy-mode.ts):production = 客户生产(不造数、不建演示 MySQL、只建 admin);
 #      demo = 演示 / 验收环境(演示数据 + 测试账号)。写进 SSM /bgp/deploy-mode 之后**不许换**(本脚本会拒绝)。
-#   🔴 两个位置参数都写全:漏传**不报错**,静默缺省成 temp-account / us-east-1(AGENTS.md §7 红线)。
+#   🔴 两个位置参数都写全:漏传**不报错** —— profile 缺省是占位名 example-profile(到第一条 AWS 命令才报找不到它),
+#      主控区静默缺省 us-east-1(AGENTS.md §7 红线)。
 #   🔴 admin 初始口令由第 11 步落盘到 /tmp/bgp-cognito-pw-<profile>.json(键 admin;可用 BGP_PW_FILE 改路径),
 #      stdout 也会打印一次 —— 部署日志要妥善处置(手册 docs/CUSTOMER-PROD-DEPLOY.md §4)。
 #
@@ -57,7 +58,7 @@
 ###############################################################################
 set -euo pipefail
 
-PROFILE="${1:-temp-account}"
+PROFILE="${1:-example-profile}"
 REGION="${2:-us-east-1}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"

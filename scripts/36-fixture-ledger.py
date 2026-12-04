@@ -3,8 +3,8 @@
 36-fixture-ledger.py —— **验收夹具台账**:把「哪些对象是示范对象(要留)、哪些是验收段留下的夹具
 (该清)」一次列清楚;删除必须**逐个指名**,永不接受通配。
 
-    python3 scripts/36-fixture-ledger.py --profile temp-account              # 只列(默认,零副作用)
-    python3 scripts/36-fixture-ledger.py --profile temp-account \
+    python3 scripts/36-fixture-ledger.py --profile example-profile              # 只列(默认,零副作用)
+    python3 scripts/36-fixture-ledger.py --profile example-profile \
             --delete "fk2r-0919095841-home,fk2r-0919095841-usw2_a"           # 只删点到名字的这几个
 
 🔴 **为什么要有它**(第 4 步的一般化):本仓反复出现两个对偶的毛病
@@ -104,7 +104,7 @@ class Api:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", default="temp-account")
+    ap.add_argument("--profile", default="example-profile")
     ap.add_argument("--home-region", default=os.environ.get("KF_HOME_REGION", "us-east-1"))
     ap.add_argument("--delete", default="",
                     help="要删的**确切名字**(逗号分隔)。不接受通配/前缀;示范对象会被拒绝")

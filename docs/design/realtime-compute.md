@@ -6,7 +6,7 @@
 > - Benchmark: the realtime compute feature (Flink SQL / stream processing) of a leading cloud data-development suite. Capability groups **realtime compute with Flink / unified stream and batch** (the second batch of the differentiating-capabilities phase, the second step of the real-time mainline).
 > - Master plan: the platform roadmap of 2026-08 (historical, single-region stage); upstream: realtime CDC data integration ([`realtime-cdc.md`](./realtime-cdc.md)).
 >
-> - 🔴 Red lines: use only `--profile temp-account` (the account is always verified live), no hard-coded secrets / account ids / ARNs (everything derived at runtime +
+> - 🔴 Red lines: use only `--profile example-profile` (the account is always verified live), no hard-coded secrets / account ids / ARNs (everything derived at runtime +
 >   Secrets Manager), every new feature verified for real in a headless browser, no pushing without permission.
 > - 💰 **Cost red line: MSAF bills by KPU running time, Kinesis bills by shard. After verification you must follow the checklist in section 10:
 >   StopApplication + DeleteApplication + `cdk destroy BgpFlinkStack`, otherwise money keeps burning.**
@@ -39,7 +39,7 @@ users define streaming jobs on the platform in **Flink SQL** → consume a **Kin
 
 ---
 
-## 2. Feasibility Probe Conclusions (2026-06-27, measured live with the temp-account profile)
+## 2. Feasibility Probe Conclusions (2026-06-27, measured live with the example-profile profile)
 
 | Item | Conclusion |
 |---|---|
@@ -215,5 +215,5 @@ GROUP BY window_start, region;
 ---
 
 ## 11. Red Lines in Brief
-- Only `--profile temp-account`; JAR / SQL / role / bucket names are all derived at runtime, **no account id / ARN hard-coded into tracked files** (documents use the `<ACCOUNT>` placeholder).
+- Only `--profile example-profile`; JAR / SQL / role / bucket names are all derived at runtime, **no account id / ARN hard-coded into tracked files** (documents use the `<ACCOUNT>` placeholder).
 - The whole verification runs in a headless browser (except data generation); MSAF / Kinesis bill continuously, so stop-loss immediately after verification; commits exclude binaries / `*.local.md`, pushing requires permission.

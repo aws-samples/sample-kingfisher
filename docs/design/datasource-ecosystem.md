@@ -9,7 +9,7 @@
 >
 > Benchmark: the data-integration module of a leading cloud data-development suite (50+ data sources) | Capability group: data source ecosystem | Master plan: the platform roadmap of 2026-08 (historical, single-region stage), section 1 (the capability group) and section 3 (this module)
 >
-> 🔴 Project red lines: ① use only `--profile temp-account-1`; ② no hard-coded secrets / account ids / ARNs anywhere (everything through Secrets Manager / IAM roles / env); ③ every new capability must be verified with headless Playwright; ④ no pushing without permission; ⑤ design first — this document is design only; code is touched only after sign-off, and the core chain is touched only after tag + contract-guard.
+> 🔴 Project red lines: ① use only `--profile example-profile-1`; ② no hard-coded secrets / account ids / ARNs anywhere (everything through Secrets Manager / IAM roles / env); ③ every new capability must be verified with headless Playwright; ④ no pushing without permission; ⑤ design first — this document is design only; code is touched only after sign-off, and the core chain is touched only after tag + contract-guard.
 >
 > This document contains no real account ids / ARNs; placeholders are used.
 
@@ -507,7 +507,7 @@ The current `POST /api/datasources` (`route.ts:59-67`) **forces JDBC semantics**
 - The create-source entry branches by `paradigm`: only `isVpcBound && needsGlueConnection` (JDBC) goes through host/port/db + Glue Connection; stream/object-store go through their own connection bags and skip the Glue Connection.
 - `DataSource.type` becomes the `DataSourceType` union instead of the hard-wired four types; connection information goes into the `connection` bag (designed in section 5); the flat fields are kept only for JDBC compatibility.
 
-### 10.6 Infrastructure (CDK; requires authorization to deploy to `temp-account-1`)
+### 10.6 Infrastructure (CDK; requires authorization to deploy to `example-profile-1`)
 
 - **Recreate the Kinesis stream**: in `flink-stack.ts` (where the stream was deleted on 2026-07-07) restore `bgp-flink-source` (or switch to on-demand provision, see the trade-off).
 - **Complete the permissions as a group**:

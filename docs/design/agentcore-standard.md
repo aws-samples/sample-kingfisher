@@ -5,7 +5,7 @@
 >   mentioned below that no longer exists means that the idea was not implemented as written here or has since been superseded.
 > - ⚠️ **Implementation differences**: `infra/lambda/netadvisor-skills` does not exist; the network advisor runtime lives in `infra/agent/netadvisor/`, and the three AgentCore agent directories are `infra/agent/{genbi,netadvisor,paramadvisor}`.
 
-> - Status: **standard established (2026-07-01)**. Account `<account-id>` / test-account profile `temp-account` / us-east-1.
+> - Status: **standard established (2026-07-01)**. Account `<account-id>` / test-account profile `example-profile` / us-east-1.
 > - Positioning: this document is a **platform-level standard (the baseline to copy from)**, not the implementation document of any single capability. It abstracts the approach that GenBI (the AgentCore GenBI module, [design](./agentcore-genbi.md)) has already verified LIVE in this account into a fixed paradigm, contracts, naming, deployment orchestration and reuse checklist that "any AI capability going onto AgentCore follows".
 > - Lineage: **GenBI (the AgentCore GenBI module) = the pioneer implementation** (it ran first, but was not abstracted into a reusable standard at the time); **the Network Connectivity Advisor (this round) = the first implementation built to this standard**; every subsequent AI capability (such as the downstream "parameter-assistance agent") is created as a new set in the same way.
 
@@ -148,7 +148,7 @@ For any AI capability going onto AgentCore, execute in order (each step points t
 ## 10. Red lines + cost + verification standard
 
 **Red lines**:
-- Only `--profile temp-account` (the test account; a standing rule).
+- Only `--profile example-profile` (the test account; a standing rule).
 - **buildx must use `--provenance=false --sbom=false`** (section 5; otherwise the Runtime pull fails).
 - The probing IAM of the skills Lambda goes through an **independent ManagedPolicy** attached to the Lambda role and **never touches the platform TaskRole** (the TaskRole inline-policy 10 KB limit).
 - Read-only capabilities of the network-advisor kind are **permanently read-only** (a standing rule).

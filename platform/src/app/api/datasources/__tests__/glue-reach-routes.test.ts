@@ -4,7 +4,7 @@
 //   「检测」把源刷成 unreachable、「浏览表」0 张;同一条 Glue 连接跑的同步作业却成功。
 // 【规则】auto:先直连,直连失败且有 Glue 连接 ⇒ 起发现作业,**不把直连失败写成 unreachable**;glue-connection:不做直连。
 //   探测与发现表是**同一个载体**(发现作业):作业成功 ⇒ 可达 + 表清单顺带缓存;失败 ⇒ 不可达 + Glue 的 ErrorMessage;超预算 ⇒ unknown。
-//   🔴 不用 Glue TestConnection(2026-10-13 temp-account 实测:对平台建的传统 JDBC 连接回「only supported for the Unified Connections」,
+//   🔴 不用 Glue TestConnection(2026-10-13 example-profile 实测:对平台建的传统 JDBC 连接回「only supported for the Unified Connections」,
 //      GetConnection 也没有 Status 字段;那一版 s38 单跑 70a/70b/70c 三条红 = 这条路没有载体)。
 //   列表 / 单条 GET 读到「验证中」的行也要推进(页面不再轮询时用户仍能看到结论)。
 // 【只 mock 真外部】DDB、按区 SDK 客户端工厂、落点解析、鉴权、JDBC 驱动(SPI provider 的 ping / introspect)。glue-reach / glue-job-upsert / glue-probe-settle / ds-patch 不 mock。

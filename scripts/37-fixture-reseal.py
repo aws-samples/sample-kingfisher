@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """37-fixture-reseal.py —— **示范对象的载体收口**(幂等,可反复跑)。
 
-    python3 scripts/37-fixture-reseal.py [--profile temp-account]
+    python3 scripts/37-fixture-reseal.py --profile <aws-profile>      (必填:这份脚本连真环境,不替人猜账号)
 
 🔴🔴 **为什么它必须在仓里**(2026-09-22 用户原话:「你真是丢三落四,这个问题我提醒你 N 次了,
    每次都有一样的问题」):我当天刚说完 `/tmp/sync_pointers.py` 在 /tmp、**换机器就没了**
@@ -26,8 +26,21 @@
      然后复读 `?withDrift=1` 确认回到 `ok`。**只碰 `Showcase-*-Flow-ROI-Daily` 两个对象。**
 """
 import asyncio, sys, json, importlib.util, time
-sys.path.insert(0, "/home/ec2-user/kf-deploy-from-github/scripts")
-spec = importlib.util.spec_from_file_location("m33", "/home/ec2-user/kf-deploy-from-github/scripts/33-verify-regions-headless.py")
+from pathlib import Path
+
+
+def _profile_arg() -> str:
+    """`--profile <名字>` 必填。先于一切导入与连接取出来:没给就只打印用法,什么都不做。"""
+    a = sys.argv
+    if "--profile" in a and a.index("--profile") + 1 < len(a) and not a[a.index("--profile") + 1].startswith("-"):
+        return a[a.index("--profile") + 1]
+    sys.exit("用法: python3 scripts/37-fixture-reseal.py --profile <aws-profile>")
+
+
+PROFILE = _profile_arg()
+HERE = Path(__file__).resolve().parent      # 同目录的 33 号脚本就在这里,不写死任何机器上的绝对路径
+sys.path.insert(0, str(HERE))
+spec = importlib.util.spec_from_file_location("m33", str(HERE / "33-verify-regions-headless.py"))
 m33 = importlib.util.module_from_spec(spec); spec.loader.exec_module(m33)
 import boto3
 from playwright.async_api import async_playwright
@@ -52,9 +65,9 @@ def states(r):
 
 
 async def main():
-    sess = boto3.Session(profile_name="temp-account", region_name="us-east-1")
+    sess = boto3.Session(profile_name=PROFILE, region_name="us-east-1")
     base = m33.cfn_out(sess.client("cloudformation"), "BgpPlatformStack", "PlatformUrl").rstrip("/")
-    pw = m33.admin_pw("temp-account")
+    pw = m33.admin_pw(PROFILE)
     bad = 0
     async with async_playwright() as p:
         b = await p.chromium.launch(args=["--no-sandbox"])

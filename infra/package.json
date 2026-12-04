@@ -1,13 +1,13 @@
 {
-  "name": "bigdata-governance-infra",
+  "name": "kingfisher-infra",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "build": "tsc",
     "cdk": "cdk",
-    "deploy": "cdk deploy --all --profile temp-account",
-    "destroy": "cdk destroy --all --profile temp-account",
-    "diff": "cdk diff --profile temp-account",
+    "deploy": "cdk deploy --all --profile example-profile",
+    "destroy": "cdk destroy --all --profile example-profile",
+    "diff": "cdk diff --profile example-profile",
     "synth-gate": "node scripts/exec-env-synth-gate.mjs"
   },
   "dependencies": {

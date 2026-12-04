@@ -6,7 +6,7 @@
 > - Benchmark: the real-time sync / data integration (whole-database real-time CDC) capability of a leading cloud data-development suite. Capability group: real-time integration — the first step of the real-time mainline.
 > - Overall roadmap: the platform roadmap of 2026-08 (historical, single-region stage; archived and not part of this repository).
 >
-> - 🔴 Red lines: use only `--profile temp-account` (the account facts are what the account actually reports), no hard-coded secrets (everything in Secrets Manager),
+> - 🔴 Red lines: use only `--profile example-profile` (the account facts are what the account actually reports), no hard-coded secrets (everything in Secrets Manager),
 >   new features verified headless / for real, no push without approval.
 > - 💰 **Cost red line: real-time components (Kinesis shards / DMS instances / Flink KPUs) are billed continuously for as long as they run;
 >   after verification they must be destroyed according to the checklist in section 9, otherwise they keep burning money.**
@@ -172,10 +172,10 @@ Step 7  Release documentation + local commit.
 
 ```bash
 # 验证完毕销毁实时计费资源(只销毁 realtime-stack,不动核心栈):
-cd infra && npx cdk destroy BgpRealtimeStack --profile temp-account
+cd infra && npx cdk destroy BgpRealtimeStack --profile example-profile
 # 确认无残留:
-aws dms describe-replication-instances --profile temp-account --region us-east-1 --query 'ReplicationInstances[].ReplicationInstanceIdentifier'
-aws kinesis list-streams --profile temp-account --region us-east-1 --query 'StreamNames'
+aws dms describe-replication-instances --profile example-profile --region us-east-1 --query 'ReplicationInstances[].ReplicationInstanceIdentifier'
+aws kinesis list-streams --profile example-profile --region us-east-1 --query 'StreamNames'
 # (复制实例、Kinesis 流、Flink 应用均应为空或不含 bgp-*)
 ```
 

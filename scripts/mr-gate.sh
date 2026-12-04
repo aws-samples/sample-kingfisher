@@ -5,8 +5,8 @@
 #    验收;**已上线的全部多 region 功能一起过**才算过关;不过关不许开下一刀。
 #    本脚本就是那条规矩的可执行形态 —— 别再手工挑几个脚本跑然后说"验收通过"。
 #
-# 用法(2026-09-11 起 **profile 模式**:用户用 `aws configure --profile temp-account` 配长期凭证):
-#   bash scripts/mr-gate.sh                # 部署 + 全量验收 + 盖章
+# 用法(2026-09-11 起 **profile 模式**:先用 `aws configure --profile <名字>` 配好测试账号的凭证,再用 KF_PROFILE 指它):
+#   KF_PROFILE=<名字> bash scripts/mr-gate.sh   # 部署 + 全量验收 + 盖章
 #   🔴 不要再 source /tmp/kf-creds-new.env 取凭证 —— 环境变量会**盖掉** --profile;
 #      那个文件现在的内容是「主动 unset 三个 AWS_* 变量」,专门用来防这件事。
 #   bash scripts/mr-gate.sh --no-deploy    # 只验收(现网已是当前 HEAD 时用)
@@ -17,9 +17,9 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 STAMP="$REPO/.claude/mr-gate-stamp.json"
-# 主账号 profile:缺省 temp-account;可用 KF_PROFILE 指到另一台**临时** demo 账号(验收入口 verify_mr_all / vlib 早就按
+# 主账号 profile:用 KF_PROFILE 指定(缺省是占位名 example-profile,不设就报找不到它);可以指到任何一台**临时** demo 账号(验收入口 verify_mr_all / vlib 早就按
 # KF_PROFILE 选账号,门自己写死主账号会让「主账号正被人用」时整条硬门挪不动;跨法域账号仍由 qa-game/verify/xjur-account.json 点名)。
-PROFILE="${KF_PROFILE:-temp-account}"
+PROFILE="${KF_PROFILE:-example-profile}"
 REGION="us-east-1"
 DEPLOY=1
 [[ "${1:-}" == "--no-deploy" ]] && DEPLOY=0

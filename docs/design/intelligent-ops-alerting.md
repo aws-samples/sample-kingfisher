@@ -227,7 +227,7 @@ All Chinese strings in new pages / components are wrapped in `t("...")`; run `no
 
 ## 12. Red-line compliance & cost
 
-- ✅ Only `--profile temp-account`; no hard-coded secrets (the webhook secret is user input at runtime, stored CMK-encrypted in DDB, not in code).
+- ✅ Only `--profile example-profile`; no hard-coded secrets (the webhook secret is user input at runtime, stored CMK-encrypted in DDB, not in code).
 - ✅ Every new feature is tested headlessly (section 14); no unauthorized push; communication in Chinese; Bash commands in pure ASCII.
 - ✅ **Cost**: 3 PAY_PER_REQUEST tables + no standing compute + no SNS / no new stack = near-zero additional standing charges. Evaluation is triggered by front-end polling (no standing worker).
 - ✅ Three-way consistent acceptance (AWS side + platform behavior + what landed in the bucket / table).

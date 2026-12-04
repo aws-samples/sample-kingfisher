@@ -229,7 +229,7 @@ Listing a Bedrock model as active is not proof that it can be invoked; only the 
 BGP_DEPLOY_MODE=production ./scripts/deploy-all.sh <profile> <home-region>
 ```
 
-- 🔴 **Both positional arguments must be written**: when omitted they silently fall back to defaults (profile `temp-account` / region `us-east-1`).
+- 🔴 **Both positional arguments must be written**: when omitted, the profile falls back to the placeholder name `example-profile` (the first AWS command then fails because that profile does not exist) and the region silently falls back to `us-east-1`.
   When the home region is not us-east-1 the script prints one English WARNING line saying "only us-east-1 is tested" — that is an old notice and **can be ignored**
   (a us-west-2 home region has been rehearsed from scratch in a brand-new account, see section 8).
 - Optional switches: `SKIP_CLOUDTRAIL=1` (skip when the organization SCP forbids creating a CloudTrail trail; VPC Flow Logs are still created) · `OM_INGESTION=1` (also installs the OpenMetadata ingestion connector stack; not installed by default).
@@ -644,6 +644,17 @@ returning to `release-2026-10-13` is still only possible with `release-2026-10-1
 Platform only plus "Redeploy" on the page for every execution region; no new table, no `redeploy-agents.sh`. The platform container has four environment variables fewer (this only matters to those who set up a local development environment from `platform/.env.example`).
 Measured in two test environments: first start in an execution region until the replication task appears 527 / 544 seconds; endpoints removed 81 / 82 seconds after the delete; back to "Running" after a password change and a restart 79 / 115 seconds.
 
+### 7ter.1r Three things to know when upgrading to the version with "one approval request per object for Publish to environment" (ships with 2.2.0)
+
+1. **Check the agents with `redeploy-agents.sh` as well**: the container files of the three agent packages changed, and `redeploy-platform.sh` does not rebuild the agent images.
+   Order: `redeploy-platform.sh` → `redeploy-agents.sh <profile> <home-region> --check` to read the verdict → when it says a refresh is needed, run it once more without `--check`.
+   No new table, no redeployment of execution regions.
+2. **"Publish to environment" requests left pending from before the upgrade**: those requests did not record the content at request time, and the approval page says so
+   ("approval publishes whatever the latest content is at that moment"). When several duplicate requests for the same object were left behind, the approver takes up one of them and the others are closed on the spot.
+   A request made after the upgrade publishes the version that was requested.
+3. **Sync tasks that were already published to another environment**: the upgrade changes no existing task. A copy that was published before the upgrade may carry the incremental watermark of the source environment:
+   open the task's editor in that environment and check "Current watermark" before starting it (after the upgrade, publishing no longer carries run-time state).
+
 ### 7ter.1q Two things to know when upgrading to the version with "long scripts can be saved + lists read every page" (ships with 2.2.0)
 
 1. **Nothing extra to run**: the usual `redeploy-platform.sh` run updates the edge firewall stack (`BgpWafStack`, in us-east-1) and rolls the platform. No new table, no new permission, no `redeploy-agents.sh`, no redeployment of execution regions.
@@ -982,6 +993,14 @@ Measured in two test environments: first start in an execution region until the 
   workaround in the production version: refresh the page after saving and confirm that the content is still there before publishing.
 - **Lists show only what the first read of their table returns (2.1.2 and all earlier versions; fixed in 2.2.0)**: once the content of a table (for example all batch jobs) exceeds 1 MB, the objects created last no longer appear in the list.
   In the production version a single object is at most about 8 KB, so this takes well over a hundred objects; workaround: delete objects that are no longer used.
+- **Every click on "Publish to environment" for an environment that requires approval creates another approval request for the same object (2.1.2 and all earlier versions; fixed in 2.2.0)**:
+  after one of them is approved the others stay pending, and the environment that was just published keeps showing "Pending approval". Workaround in the production version: click once per object, and reject the extra requests one by one.
+- **"Publish to environment" carries the run-time state of the source environment to the target environment (2.1.2 and all earlier versions; fixed in 2.2.0)**: the run lock,
+  the incremental watermark and the real-time channel identifiers of a sync task, the application identifier of an EMR job and so on travel with the definition,
+  and the watermark of a copy that already exists in the target environment is overwritten with the source's.
+  Workaround in the production version: after a sync task is published to another environment (the first time or any later time), open the task's editor in that environment and check "Current watermark" before starting it.
+- **The account preflight occasionally reports a region as denied when several checks start in the same second (2.1.2 and all earlier versions; fixed in 2.2.0)**:
+  the probe objects are named after the second in which a check starts, so checks started together collide and the name clash is read as a denial. Workaround in the production version: run the preflight again.
 - Deferred items (least-privilege narrowing, secret rotation, OpenSearch sizing and snapshots, alerting and so on) are recorded as deferred in the engineering defect records.
 
 ## Appendix A. Configuration reference
@@ -1102,7 +1121,7 @@ Retained from the earlier English edition; it gathers in one place the rules tha
 
 The mode is written once. `redeploy-platform.sh` and `10-bootstrap-cognito.sh` compare their mode with SSM and refuse a mismatch. There is no supported path from one mode to the other.
 
-- Always pass `--profile <profile>` explicitly to the AWS CLI, and both positional arguments to every script. Missing arguments do not error; they fall back to `temp-account` and `us-east-1`.
+- Always pass `--profile <profile>` explicitly to the AWS CLI, and both positional arguments to every script. A missing argument is not rejected up front: the profile falls back to the placeholder name `example-profile` (the first AWS command then fails because that profile does not exist) and the region silently falls back to `us-east-1`.
 - Never run a bare `cdk deploy`. Use `deploy-all.sh`, `redeploy-platform.sh` and `redeploy-agents.sh`.
   They carry the wiring context, the mode, the region allow-list, the agent image tags and the IAM gate.
   A bare deploy of the platform stack silently clears the AI wiring; a bare deploy of an agent stack deletes its runtime.
