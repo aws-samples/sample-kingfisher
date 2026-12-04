@@ -644,9 +644,9 @@ returning to `release-2026-10-13` is still only possible with `release-2026-10-1
 Platform only plus "Redeploy" on the page for every execution region; no new table, no `redeploy-agents.sh`. The platform container has four environment variables fewer (this only matters to those who set up a local development environment from `platform/.env.example`).
 Measured in two test environments: first start in an execution region until the replication task appears 527 / 544 seconds; endpoints removed 81 / 82 seconds after the delete; back to "Running" after a password change and a restart 79 / 115 seconds.
 
-### 7ter.1r Three things to know when upgrading to the version with "one approval request per object for Publish to environment" (ships with 2.2.0)
+### 7ter.1r Three things to know when upgrading to the version with "one approval request per object for Publish to environment + a dependency security refresh" (ships with 2.2.0)
 
-1. **Check the agents with `redeploy-agents.sh` as well**: the container files of the three agent packages changed, and `redeploy-platform.sh` does not rebuild the agent images.
+1. **Run `redeploy-agents.sh` as well**: the dependency lockfiles of the three agent packages changed (a run-time transitive dependency was refreshed), and `redeploy-platform.sh` does not rebuild the agent images.
    Order: `redeploy-platform.sh` → `redeploy-agents.sh <profile> <home-region> --check` to read the verdict → when it says a refresh is needed, run it once more without `--check`.
    No new table, no redeployment of execution regions.
 2. **"Publish to environment" requests left pending from before the upgrade**: those requests did not record the content at request time, and the approval page says so
