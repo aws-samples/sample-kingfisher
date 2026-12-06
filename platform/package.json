@@ -93,7 +93,7 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "@azure/identity": "^4.14.1",
     "@azure/msal-node": "^7.1.0",
     "postcss": "$postcss",
