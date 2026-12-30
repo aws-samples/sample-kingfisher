@@ -644,6 +644,21 @@ returning to `release-2026-10-13` is still only possible with `release-2026-10-1
 Platform only plus "Redeploy" on the page for every execution region; no new table, no `redeploy-agents.sh`. The platform container has four environment variables fewer (this only matters to those who set up a local development environment from `platform/.env.example`).
 Measured in two test environments: first start in an execution region until the replication task appears 527 / 544 seconds; endpoints removed 81 / 82 seconds after the delete; back to "Running" after a password change and a restart 79 / 115 seconds.
 
+### 7ter.1s Four things to know when upgrading to the version with "no third-party container registry" (ships with 2.2.0)
+
+1. **The deployment machine no longer needs Docker Hub; it needs the three sources below.** The OpenMetadata images used to be pulled by ECS from a third-party registry. They are now built on the deployment machine and pushed to the account's own Amazon ECR, and ECS pulls only from there.
+   - `public.ecr.aws`, for every base image: `docker pull public.ecr.aws/docker/library/alpine:3.21` and `docker pull public.ecr.aws/docker/library/node:20-alpine` must both succeed;
+   - the GitHub release page, for the OpenMetadata release archive (about 225 MB): `curl -sIL https://github.com/open-metadata/OpenMetadata/releases/download/1.6.1-release/openmetadata-1.6.1.tar.gz` must end with 200 (it redirects to a GitHub file host, which must be reachable too);
+   - the Alpine package repository, for the Java runtime: `curl -sI https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/APKINDEX.tar.gz` must return 200.
+
+   For a new installation, check 8 of `scripts/01-preflight-account.sh` measures these three sources; for an upgrade, use the commands above. If one is unreachable, open the egress or give Docker a proxy (`proxies` in `~/.docker/config.json`) before you start.
+   If a build fails during step "2d)", the script stops with an error and the running OpenMetadata service is untouched; fix the access and run the same command again.
+2. **OpenMetadata restarts once** during the usual `redeploy-platform.sh` run. It has a single replica that stops before the new one starts, so the data governance center, the catalog and lineage are unavailable for a few minutes. Sync tasks, offline jobs, workflows and schedules keep running.
+3. **Version and data are unchanged**: still OpenMetadata 1.6.1 on the same database, and no redeployment of execution regions.
+   The images of the three AI agents are now built with Docker's built-in builder instead of a separate builder that was itself pulled from Docker Hub. Their contents are unchanged, so this change alone does not require `redeploy-agents.sh` (its `--check` compares source directories and reports that a refresh is needed; run it if you want both sides to match).
+   The builder that earlier deployments left on the deployment machine is no longer used; you can delete it with `docker buildx rm multiarch`.
+4. **An installation made with `OM_INGESTION=1` needs one more step**: `redeploy-platform.sh` does not refresh `BgpOmIngestionStack`. After the upgrade, deploy that stack once with the command in step 10 of `scripts/deploy-all.sh`; the deployment machine then also needs `pypi.org` and `files.pythonhosted.org`.
+
 ### 7ter.1r Three things to know when upgrading to the version with "one approval request per object for Publish to environment + a dependency security refresh" (ships with 2.2.0)
 
 1. **Run `redeploy-agents.sh` as well**: the dependency lockfiles of the three agent packages changed (a run-time transitive dependency was refreshed), and `redeploy-platform.sh` does not rebuild the agent images.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 ###############################################################################
 # scripts/lib/agentcore-agents.sh —— 三个 AgentCore 智能体(问数 genbi · 网络顾问 netadvisor · 参数顾问 paramadvisor)
-#   的**唯一事实源**:栈名 / 容器源目录 / 栈输出名 / CDK context 名,以及三个共用函数:
+#   的**唯一事实源**:栈名 / 容器源目录 / 栈输出名 / CDK context 名,以及四个共用函数:
+#     use_builtin_docker_builder                   本次运行的全部镜像都用 Docker 自带的构建器(两个部署脚本开头各调一次)
 #     agentcore_build_push_images <tag> [agent…]   构建并推送 ARM64 镜像(deploy-all 第 4 步)
 #     agentcore_deploy_runtimes   <tag> [agent…]   逐个部署智能体栈,让 Runtime 指向该 tag(deploy-all 第 5 步)
 #     agentcore_deployed_tag      <agent>          只读:现网 Runtime 正在用的镜像 tag(读不到 ⇒ 空 + 返回 1)
@@ -41,13 +42,26 @@ AGENT_SOURCE_PATHS=(
   platform/src/lib/ai/core
 )
 
-# 构建并推送镜像(linux/arm64;AgentCore Runtime 只认 arm64,多数构建机是 x86_64 ⇒ buildx + QEMU)。
+# 全部镜像都只用 Docker 自带的构建器(名字 = 当前 docker context):另建的构建器自己是一个从 Docker Hub 拉的容器。
+# cdk 构建平台与 OpenMetadata 的镜像时也认 BUILDX_BUILDER ⇒ deploy-all.sh 与 redeploy-platform.sh 在第一次构建之前调一次,盖掉部署机上以前设过的别的构建器。
+use_builtin_docker_builder() {
+  local driver
+  BUILDX_BUILDER=$(docker context inspect --format '{{.Name}}' 2>/dev/null || true)
+  export BUILDX_BUILDER="${BUILDX_BUILDER:-default}"
+  driver=$(docker buildx inspect "$BUILDX_BUILDER" 2>/dev/null | sed -n 's/^Driver: *//p' | head -1 || true)
+  # 读不到驱动 = 没装 buildx,那时 docker build 本来就只用自带的
+  [ -z "$driver" ] || [ "$driver" = docker ] \
+    || die "Docker 构建器「$BUILDX_BUILDER」不是 Docker 自带的(驱动 $driver):它要从 Docker Hub 拉镜像才能工作。先把 Docker 升到 23 以上再来"
+}
+
+# 构建并推送镜像(linux/arm64;AgentCore Runtime 只认 arm64)。
+# 自带的构建器在 x86_64 上不能执行 arm64 的命令,所以三个 Dockerfile 的 arm64 那一段只复制文件。
 # --provenance/--sbom=false:产出单平台 manifest 而不是带 attestation 子清单的 OCI index,
 # 后者 Runtime 按 tag 拉取时可能解析失败。tag = $1(git 短哈希);其后可选只构建列出的智能体。
 agentcore_build_push_images() {
   local tag="$1"; shift
   local -a list=("$@"); [ ${#list[@]} -gt 0 ] || list=("${AGENTS[@]}")
-  docker buildx inspect multiarch >/dev/null 2>&1 || docker buildx create --name multiarch --use >/dev/null
+  use_builtin_docker_builder
   # One ECR login is enough — all repos are in this account's single registry.
   local sample host
   sample=$(out "${A_STACK[genbi]}" "${A_ECR[genbi]}")
@@ -61,7 +75,7 @@ agentcore_build_push_images() {
     uri=$(out "${A_STACK[$a]}" "${A_ECR[$a]}")
     { [ -n "$uri" ] && [ "$uri" != "None" ]; } || die "读不到 ${A_STACK[$a]} 的输出 ${A_ECR[$a]}"
     info "build $a -> $uri:$tag"
-    docker buildx build --builder multiarch --platform linux/arm64 --provenance=false --sbom=false \
+    docker buildx build --builder "$BUILDX_BUILDER" --platform linux/arm64 --provenance=false --sbom=false \
       -t "$uri:$tag" --push "$ROOT/infra/${A_DIR[$a]}" || die "$a 镜像构建 / 推送失败"
     # Verify a single-platform manifest was pushed (guards against the index trap).
     mt=$(aws ecr batch-get-image --repository-name "${uri#*/}" --image-ids imageTag="$tag" \

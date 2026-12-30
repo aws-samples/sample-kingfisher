@@ -98,6 +98,9 @@ for rel in \
   infra/iam/platform-taskrole-calls.json \
   infra/lambda/exec-env-broker \
   infra/agent/genbi/Dockerfile \
+  infra/images/openmetadata-server/Dockerfile \
+  infra/images/openmetadata-server/openmetadata-start.sh \
+  infra/images/openmetadata-ingestion/Dockerfile \
   infra/scripts/exec-env-synth-gate.mjs \
   scripts/deploy-all.sh \
   scripts/redeploy-platform.sh \

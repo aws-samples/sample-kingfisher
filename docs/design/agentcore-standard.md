@@ -80,15 +80,15 @@
 **The chicken-and-egg problem**: the Runtime references an ECR image tag, but the image can only be pushed after the infrastructure (ECR) exists → **two deployment passes are mandatory, with the image push in between** (the file-header comment of `agentcore-stack.ts:1-8` fixes this order):
 
 1. **Pass 1 (without the runtime context)**: create ECR + skills Lambda + Gateway + GatewayTarget + managed Memory + the three roles. The Runtime is gated by `!!this.node.tryGetContext("<cap>-runtime")` (`:194`) and is not created in this pass.
-2. **Push the image**: take the CfnOutputs of pass 1 (ECR URI / MemoryId) → `docker buildx build --builder multiarch --platform linux/arm64 --provenance=false --sbom=false -t <ecr>:<tag> --push`; **tag = `git rev-parse --short HEAD`** (immutable).
-   Source: `scripts/deploy-all.sh:44-58`.
+2. **Push the image**: take the CfnOutputs of pass 1 (ECR URI / MemoryId) → `docker buildx build --builder <current docker context> --platform linux/arm64 --provenance=false --sbom=false -t <ecr>:<tag> --push`; **tag = `git rev-parse --short HEAD`** (immutable).
+   Source: `agentcore_build_push_images` in `scripts/lib/agentcore-agents.sh`, shared by `deploy-all.sh` and `redeploy-agents.sh`.
 3. **Pass 2 (`-c <cap>-runtime=1 -c <cap>-agent-tag=<sha>`)**: create the Runtime (referencing the image) + output the RuntimeArn. Source: `deploy-all.sh:60-62`; gate `agentcore-stack.ts:197-217`.
 4. **The platform deployment injects the flags**: `-c <cap>-backend=agentcore -c <cap>-runtime-arn=<arn> -c <cap>-memory-backend=agentcore -c <cap>-memory-id=<id>`; a bare platform deployment (without this set of flags) still falls back to in-process (development profile / one-step rollback). Source: `deploy-all.sh:68-73`.
 
 > - **🔴 buildx attestation pitfall (must observe)**: `docker buildx --push` produces an **OCI image index** by default (with an `unknown/unknown` attestation sub-manifest); when the AgentCore Runtime pulls by tag it may resolve to the index and **fail to create**.
 > - **`--provenance=false --sbom=false` is mandatory** to obtain a single-platform arm64 image manifest.
->   The host is usually x86_64; use the `multiarch` buildx builder (QEMU-emulated arm64).
->   Details in the engineering notes of the GenBI AgentCore deployment (comment at `deploy-all.sh:53-56`).
+>   The host is usually x86_64. Use only Docker's built-in builder and never create another one: a created builder is itself a container pulled from Docker Hub.
+>   The built-in builder cannot run arm64 commands there, so each of the three Dockerfiles has two stages: dependencies are installed on the host's own architecture, and the arm64 stage only copies files.
 
 **Chaining points (CfnOutput)**: pass 1 → image → pass 2 → platform are chained through stack outputs: `GenbiEcrRepoUri` (`:251`), `GenbiMemoryId` (`:248`), `GenbiRuntimeArn` (`:216`), `GenbiGatewayUrl` (`:252`). A new capability exports `<Cap>EcrRepoUri` and so on in the same way.
 

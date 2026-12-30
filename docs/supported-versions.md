@@ -209,8 +209,8 @@ OpenMetadata runs on ECS Fargate with RDS MySQL and OpenSearch behind it. The in
 
 | Component | Version | Default | Minimum | Notes |
 |---|---|---|---|---|
-| OpenMetadata server | 1.6.1 | — | — | Image `openmetadata/server` on ECS Fargate |
-| OpenMetadata ingestion | 1.6.1 | — | — | Image `openmetadata/ingestion`, gated stack |
+| OpenMetadata server | 1.6.1 | — | — | Built from the official release archive (`infra/images/openmetadata-server`), runs on ECS Fargate |
+| OpenMetadata ingestion | 1.6.1 | — | — | Built from the official PyPI package (`infra/images/openmetadata-ingestion`), gated stack |
 | RDS MySQL, OpenMetadata backend | 8.4 | — | — | Upgraded in place from 8.0, major upgrade allowed |
 | OpenSearch, OpenMetadata search | 2.11 | — | — | `OPENSEARCH_2_11` |
 

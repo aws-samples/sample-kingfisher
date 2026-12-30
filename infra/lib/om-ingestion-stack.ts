@@ -9,6 +9,7 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 // 资源 ARN 的 region 段唯一出口 + 显式轴声明。
 import { regionalStatement } from "./shared/execution-regions";
+import { openMetadataImage } from "./shared/openmetadata-image";
 
 interface OmIngestionStackProps extends cdk.StackProps {
   vpc: ec2.IVpc;
@@ -71,9 +72,7 @@ export class OmIngestionStack extends cdk.Stack {
     const botSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "OmBotSecret", omBotSecretArn);
     const rsSecret = secretsmanager.Secret.fromSecretCompleteArn(this, "RsAdminSecret", rsAdminSecretArn);
 
-    const image = ecs.ContainerImage.fromRegistry(
-      "docker.getcollate.io/openmetadata/ingestion:1.6.1"
-    );
+    const image = openMetadataImage("ingestion");
 
     // Render the connector YAML (as JSON, a YAML subset) at runtime from env vars.
     // Secret values come only from os.environ (ECS secrets), never the command text.

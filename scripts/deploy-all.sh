@@ -138,6 +138,7 @@ for bin in aws node npx docker; do
   command -v "$bin" >/dev/null 2>&1 || die "'$bin' not found on PATH."
 done
 docker info >/dev/null 2>&1 || die "Docker daemon is not running (needed to build agent images)."
+use_builtin_docker_builder
 
 # 依赖自愈(根因治理):node_modules 是 .gitignore 的,`git clone` 不带来。全新 clone 直接部署会在
 # CDK synth(step2)即 TSError(Cannot find module 'aws-cdk-lib' / @types/node),全球用户按
@@ -398,13 +399,14 @@ info "OpenMetadata URL: $OM_URL"
 ###############################################################################
 say "4) Build & push the three AgentCore images (ARM64)"
 ###############################################################################
-# AgentCore Runtime requires linux/arm64; most build hosts are x86_64, so we use
-# a buildx builder (QEMU emulation). --provenance/--sbom=false produces a single
-# -platform manifest instead of an OCI index with attestation sub-manifests,
-# which the Runtime can fail to resolve when pulling by tag.
+# AgentCore Runtime requires linux/arm64; most build hosts are x86_64, so the
+# Dockerfiles only copy files in the arm64 stage and Docker's built-in builder is
+# enough. --provenance/--sbom=false produces a single-platform manifest instead of
+# an OCI index with attestation sub-manifests, which the Runtime can fail to
+# resolve when pulling by tag.
 TAG=$(git -C "$ROOT" rev-parse --short HEAD)
 info "Image tag (git SHA): $TAG"
-# 实现(buildx 构建器 · 一次 ECR 登录 · 逐个 build --push · 核单平台 manifest)在 scripts/lib/agentcore-agents.sh,
+# 实现(Docker 自带的构建器 · 一次 ECR 登录 · 逐个 build --push · 核单平台 manifest)在 scripts/lib/agentcore-agents.sh,
 # 与 redeploy-agents.sh 共用同一份。
 agentcore_build_push_images "$TAG"
 

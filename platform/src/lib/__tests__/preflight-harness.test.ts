@@ -6,7 +6,7 @@
  *   几次体检同一秒起跑就互相撞名(2026-11-30 三个账号同时体检时真撞),能用的区被报成硬失败。
  *   这类偶发问题在真账号上没法稳定复现,只能靠替身钉住:名字带随机段、失败按「被拒 / 名字被占 / 瞬时错」分开、
  *   只有真被拒才报被拒。台账 infra/prod-only-layers.json 指向 infra/test/preflight/test_preflight_probe.sh ——
- *   指针对不等于替身在跑。这里 spawn 真 bash 跑替身:假 aws / 假 sleep 走 PATH,零凭证、不联网,真的执行脚本本体。
+ *   指针对不等于替身在跑。这里 spawn 真 bash 跑替身:假 aws / 假 sleep / 假 curl 走 PATH,零凭证、不联网,真的执行脚本本体。
  */
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -42,6 +42,11 @@ describe("01-preflight-account.sh 写探测离线替身(撞名 / 被拒 / 瞬时
       "⑩ AccessDenied ⇒ 连 CreateUserPool 都不行(硬项)",
       "⑪ 脚本里没有按秒起名的探针对象",
       "⑪ 脚本里没有固定路径的报错文件",
+      "⑫ 地址里的版本号都取到了",
+      "⑫ 有一处够不到 ⇒ 硬项",
+      "⑫ 够不到、而 Docker 另配了代理 ⇒ 软提示",
+      "⑫ 只有命令行配了代理 ⇒ 软提示",
+      "⑫ 两处都配了代理就不提示",
     ]) {
       expect(all, `替身少跑了这条:${needle}`).toContain(`✅ ${needle}`);
     }

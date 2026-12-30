@@ -583,7 +583,7 @@ A self-managed Athena workgroup `bgp-athena` (results land in the platform's own
 
 ### 10.8 OpenMetadata governance (single source of truth for catalog / lineage)
 
-Two complementary paths make OM the source of truth: ① **periodic connector ingestion** (EventBridge Scheduler → ECS Fargate runs the `openmetadata/ingestion` image, connecting to Redshift / Glue / S3); ② **platform event push** (every sync pushes
+Two complementary paths make OM the source of truth: ① **periodic connector ingestion** (EventBridge Scheduler → ECS Fargate runs the ingestion image built from `infra/images/openmetadata-ingestion`, connecting to Redshift / Glue / S3); ② **platform event push** (every sync pushes
 `source → S3 Tables → Redshift` column-level lineage and completes the S3 Tables columns from the source-side schema, bypassing Lake Formation). Authentication uniformly uses the ingestion-bot JWT from Secrets Manager. Catalog / lineage / impact /
 classification / quality on the governance pages all take OM as the authority.
 

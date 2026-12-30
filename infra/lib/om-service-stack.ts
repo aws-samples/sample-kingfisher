@@ -10,6 +10,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 import { cloudfrontOriginFacingPrefixList } from "./shared/cloudfront-prefix-list";
+import { openMetadataImage } from "./shared/openmetadata-image";
 
 interface Props extends cdk.StackProps {
   vpc: ec2.IVpc;
@@ -35,7 +36,7 @@ export class OmServiceStack extends cdk.Stack {
     taskDef.executionRole?.addManagedPolicy(iam.ManagedPolicy.fromAwsManagedPolicyName("AmazonEC2ContainerRegistryReadOnly"));
 
     taskDef.addContainer("openmetadata", {
-      image: ecs.ContainerImage.fromRegistry("docker.getcollate.io/openmetadata/server:1.6.1"),
+      image: openMetadataImage("server"),
       portMappings: [{ containerPort: 8585 }],
       environment: {
         OPENMETADATA_CLUSTER_NAME: "bgp-openmetadata",

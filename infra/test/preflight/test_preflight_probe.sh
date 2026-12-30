@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/01-preflight-account.sh 写探测的离线判据(假 aws / 假 sleep,零凭证、零真调用;真的执行脚本本体)。
+# scripts/01-preflight-account.sh 写探测的离线判据(假 aws / 假 sleep / 假 curl,零凭证、零真调用;真的执行脚本本体)。
 #   起因(2026-11-30):三个账号同一秒起跑体检,探针桶按秒起名(桶名在所有 AWS 账号之间全球唯一)⇒ 互相撞名,
 #   脚本把「名字被占」读成「这个区被拒」,能用的区被报成硬失败。
 #   ① 同一秒起跑的两次运行,探针桶名互不相同,且都带随机段
@@ -13,6 +13,7 @@
 #   ⑨ 建角色:名字被占一次 ⇒ 可建;AccessDenied ⇒ 不能建;一直限流 ⇒ 没量出来
 #   ⑩ 建 user pool:限流一次后成功 ⇒ 照常往下量;AccessDenied ⇒ 「连 CreateUserPool 都不行」
 #   ⑪ 脚本里不再有按秒起名的探针对象,也不再有固定路径的报错文件
+#   ⑫ 构建镜像要用的三处出口:够不到 ⇒ 硬项;Docker 另配了代理 ⇒ 软提示;只有命令行配了代理 ⇒ 提示构建时用不到它
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 SCRIPT="$ROOT/scripts/01-preflight-account.sh"
@@ -77,7 +78,16 @@ case "$args" in
   *) exit 0 ;;
 esac
 SH
-chmod +x "$WORK/aws" "$WORK/sleep"
+cat > "$WORK/curl" <<'SH'
+#!/usr/bin/env bash
+# 假 curl:只答状态码。FAKE_REACH="地址片段=状态码 …"(空格隔开)点名哪一处答什么,没点名的答 200
+url="${*: -1}"; code=200
+for kv in ${FAKE_REACH:-}; do [[ "$url" == *"${kv%%=*}"* ]] && code="${kv#*=}"; done
+echo "$url" >> "$FAKE_DIR/curl"; printf '%s' "$code"
+SH
+chmod +x "$WORK/aws" "$WORK/sleep" "$WORK/curl"
+mkdir -p "$WORK/docker-plain" "$WORK/docker-proxy"
+echo '{"proxies":{"default":{"httpsProxy":"http://proxy.example:3128"}}}' > "$WORK/docker-proxy/config.json"
 
 fails=0; cases=0
 pass() { cases=$((cases + 1)); echo "✅ $1"; }
@@ -86,7 +96,7 @@ fail() { cases=$((cases + 1)); fails=$((fails + 1)); echo "❌ $1"; [ -n "${2:-}
 run() {   # $1 = 标签;其余 = 环境变量赋值
   local tag="$1"; shift
   mkdir -p "$WORK/d-$tag"
-  env "$@" FAKE_DIR="$WORK/d-$tag" FAKE_ACCT="$ACCT" PATH="$WORK:$PATH" bash "$SCRIPT" fixture-profile us-east-1 us-west-2 2>&1 \
+  env HTTPS_PROXY= https_proxy= DOCKER_CONFIG="$WORK/docker-plain" "$@" FAKE_DIR="$WORK/d-$tag" FAKE_ACCT="$ACCT" PATH="$WORK:$PATH" bash "$SCRIPT" fixture-profile us-east-1 us-west-2 2>&1 \
     | sed -E 's/\x1b\[[0-9;]*m//g' > "$WORK/out-$tag"
 }
 line() { grep -F -- "$2" "$WORK/out-$1" | head -n 1; }            # 标签 + 片段 ⇒ 那一行
@@ -164,6 +174,21 @@ run j1 FAKE_POOL=slow1
 mark "⑩ 限流一次后成功 ⇒ 五个管理动作照常量" j1 "Cognito 五个管理动作全放行" "✅"
 run j2 FAKE_POOL=denied
 mark "⑩ AccessDenied ⇒ 连 CreateUserPool 都不行(硬项)" j2 "连 CreateUserPool 都不行" "❌"
+
+# ⑫ 构建镜像要用的三处出口
+run k1 FAKE_REACH="public.ecr.aws=401"
+for what in "镜像底座(AWS 公共镜像仓库)" "OpenMetadata 发行包(GitHub 发布页)" "Alpine 软件源(装 JRE)"; do
+  mark "⑫ $what 够得到(镜像仓库答 401 也算)" k1 "$what 够得到" "✅"
+done
+eq "⑫ 地址里的版本号都取到了" "$(grep -cE '/download/[0-9]+\.[0-9]+\.[0-9]+-release/openmetadata-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$|/alpine/v[0-9]+\.[0-9]+/main/' "$WORK/d-k1/curl")" "2"
+run k2 FAKE_REACH="dl-cdn.alpinelinux.org=000"
+mark "⑫ 有一处够不到 ⇒ 硬项" k2 "Alpine 软件源(装 JRE) 够不到(状态码 000)" "❌"
+run k3 FAKE_REACH="dl-cdn.alpinelinux.org=000" DOCKER_CONFIG="$WORK/docker-proxy"
+mark "⑫ 够不到、而 Docker 另配了代理 ⇒ 软提示" k3 "Alpine 软件源(装 JRE) 从命令行够不到" "⚠️"
+run k4 HTTPS_PROXY="http://proxy.example:3128"
+mark "⑫ 只有命令行配了代理 ⇒ 软提示" k4 "命令行配了代理,Docker 的配置里没有" "⚠️"
+run k5 HTTPS_PROXY="http://proxy.example:3128" DOCKER_CONFIG="$WORK/docker-proxy"
+hasnt "⑫ 两处都配了代理就不提示" k5 "命令行配了代理"
 
 # ⑪ 源码棘轮
 eq "⑪ 脚本里没有按秒起名的探针对象" "$(grep -cE '(probe|preflight)-\$\(date \+%s\)' "$SCRIPT")" "0"

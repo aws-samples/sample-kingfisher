@@ -75,6 +75,7 @@ source "$HERE/lib/agentcore-agents.sh"
 source "$HERE/lib/s3tables-catalog.sh"   # S3 Tables 联邦目录 s3tablescatalog 的安装 / 升级期唯一作者(第 3c 步)
 source "$HERE/lib/execution-regions.sh"  # 放行清单(home ∪ 注册表在用区 ∪ 候选区)的唯一作者(第 1b 步)
 source "$HERE/lib/flink-jars.sh"          # Flink 运行器 / 连接器模块 JAR 的唯一作者(第 2e 步;与 deploy-all 10.6 步同一函数)
+use_builtin_docker_builder
 
 # 默认大模型按主控区账号真值选(与 deploy-all 同一个作者)
 if [ -z "${BEDROCK_MODEL_ID:-}" ]; then

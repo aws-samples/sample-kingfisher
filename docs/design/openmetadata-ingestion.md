@@ -109,7 +109,8 @@ Two data paths:
 ## 6. Component Design
 
 ### 6.1 Ingestion runtime (Phase 1)
-- **Image**: `docker.getcollate.io/openmetadata/ingestion:1.6.1` (strictly aligned with server 1.6.1 to avoid schema incompatibility).
+- **Image**: built from `infra/images/openmetadata-ingestion/` — a base image from `public.ecr.aws` plus the official ingestion package 1.6.1 (strictly aligned with server 1.6.1 to avoid schema incompatibility),
+  with the Redshift, Glue, and S3 connectors only. CDK pushes it to the account's own ECR at deployment, and the tasks pull it from there (single source: `infra/lib/shared/openmetadata-image.ts`).
 - **Carrier**: one-off ECS Fargate task (`RunTask`), private subnets, no public IP, egress through NAT.
 - **Trigger**: EventBridge Scheduler, one schedule per connector (decoupled; each can be retried / disabled independently).
   - Recommended frequencies: metadata every 6 h; Redshift usage/lineage daily; S3 daily.

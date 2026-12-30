@@ -198,6 +198,24 @@ V=$(aws ssm get-parameter $P --region "$REGION" --name /cdk-bootstrap/hnb659fds/
 [ -n "$V" ] && ok "CDK bootstrap 版本 $V" || ok "未 bootstrap(deploy-all 第 2 步会做)"
 docker version --format '{{.Server.Version}}' >/dev/null 2>&1 && ok "docker 可用($(docker version --format '{{.Server.Version}}' 2>/dev/null))" || bad "docker 不可用(ECS 镜像 + 3 个 AgentCore 镜像都在本地构建)"
 docker buildx version >/dev/null 2>&1 && ok "buildx 可用" || bad "buildx 不可用"
+# OpenMetadata 的镜像由部署机自己构建,底座、发行包、JRE 各来自一处;哪一处不通都要到部署中途才失败,这里先量。版本取自 Dockerfile,不另写一份
+OM_DF="$ROOT/infra/images/openmetadata-server/Dockerfile"
+OM_VER=$(sed -n 's/^ARG OPENMETADATA_VERSION=//p' "$OM_DF" | head -1)
+ALPINE_VER=$(sed -n 's/^FROM .*alpine:\([0-9]*\.[0-9]*\).*/\1/p' "$OM_DF" | head -1)
+# 这里的 curl 用命令行的代理(HTTPS_PROXY),构建镜像时用的是 Docker 自己配置里的代理(proxies):只配了其中一份时,量出来的不等于构建时的
+DOCKER_CFG="${DOCKER_CONFIG:-${HOME:-}/.docker}/config.json"
+DOCKER_PROXY=no; grep -q '"proxies"' "$DOCKER_CFG" 2>/dev/null && DOCKER_PROXY=yes
+reach() { # 用途 可接受的状态码 地址
+  local code; code=$(curl -sIL -o /dev/null -w '%{http_code}' --retry 2 --connect-timeout 10 --max-time 30 "$3" 2>/dev/null || true)
+  if [[ " $2 " == *" $code "* ]]; then ok "$1 够得到"
+  elif [ "$DOCKER_PROXY" = yes ]; then soft "$1 从命令行够不到(状态码 ${code:-无});Docker 另配了代理,构建时走那一份 ⇒ 先给命令行也配上同一个代理再量一次:$3"
+  else bad "$1 够不到(状态码 ${code:-无})⇒ 先放通出口或配代理:$3"; fi
+}
+reach "镜像底座(AWS 公共镜像仓库)" "200 401" "https://public.ecr.aws/v2/"
+reach "OpenMetadata 发行包(GitHub 发布页)" "200" "https://github.com/open-metadata/OpenMetadata/releases/download/${OM_VER}-release/openmetadata-${OM_VER}.tar.gz"
+reach "Alpine 软件源(装 JRE)" "200" "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/main/x86_64/APKINDEX.tar.gz"
+[ -n "${HTTPS_PROXY:-${https_proxy:-}}" ] && [ "$DOCKER_PROXY" = no ] \
+  && soft "命令行配了代理,Docker 的配置里没有($DOCKER_CFG 的 proxies)⇒ 上面三处是经代理量的,构建镜像时用不到它;只能经代理出网的部署机要两处都配"
 for D in infra platform; do
   [ -d "$ROOT/$D/node_modules" ] && ok "$D/node_modules 在" || bad "$D 缺依赖 ⇒ 先 (cd $D && npm ci),否则 CDK synth 直接 TSError"
 done

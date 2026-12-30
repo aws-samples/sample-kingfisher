@@ -45,6 +45,10 @@ Precedence when documents disagree: code (`platform/src`, `infra`, `scripts`) fi
 9. **Never commit secrets.** Account ids, ARNs, keys and passwords do not enter the repository; the pre-commit hook and CI scan for them.
 10. **In a customer account, read only.** Do not modify source databases, security groups, secrets or the customer's own jobs unless the human asks for that exact change.
 11. **One execution region holds one complete execution environment.** Components are never trimmed. Production multi-region deployments never import an existing VPC.
+12. **No third-party container registry, anywhere.** Services pull images only from the account's own Amazon ECR, and every Dockerfile starts from `public.ecr.aws`. Never use `ContainerImage.fromRegistry`, and never write a short name such as
+    `FROM node:20-alpine`, which resolves to Docker Hub. If a component has no image there, build it from its official release with a verified checksum, as `infra/images/openmetadata-server/` does.
+    Never create a Docker builder (`docker buildx create`) either: the builder is itself a container pulled from Docker Hub.
+    The guard `platform/src/lib/__tests__/container-image-source-guard.test.ts` fails on any violation; fix the source, never the guard.
 
 ## 4. Finding facts in a deployed account
 
