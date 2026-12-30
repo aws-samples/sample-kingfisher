@@ -53,8 +53,12 @@ jobs:
       - name: Install Python test dependencies (the scheduling and orchestration runtime library is Python; its unit tests execute the real source, which imports boto3)
         run: python3 -m pip install --user boto3
       - name: Dependency advisories (production dependencies, high and critical fail the job)
+        id: audit
+        # When this step fails the job still ends red, but the later gates run and report their own results: an advisory can
+        #   be published between two pushes and says nothing about the change being pushed.
         run: npm audit --omit=dev --audit-level=high
       - name: 'core-dist consistency gate (every AI capability bundle must equal the compiled output of its core sources)'
+        if: ${{ !cancelled() && (success() || steps.audit.outcome == 'failure') }}
         # Drift guard: core-dist is the committed CJS bundle that the skills Lambda requires and the agent containers import.
         # If someone changes a capability's core/*.ts but forgets to run the prebuild before deploying, a stale bundle
         # would be shipped and the TypeScript source and the bundle would diverge.
@@ -74,8 +78,10 @@ jobs:
             exit 1
           fi
       - name: Unit tests (Vitest)
+        if: ${{ !cancelled() && (success() || steps.audit.outcome == 'failure') }}
         run: npm test
       - name: Build gate (next build, including lint and type checking)
+        if: ${{ !cancelled() && (success() || steps.audit.outcome == 'failure') }}
         run: npm run build
         env:
           # The build does not contact a real Cognito pool; authentication variables are deliberately unset for this CI build.
@@ -105,10 +111,13 @@ jobs:
         working-directory: platform
         run: npm ci
       - name: Dependency advisories (production dependencies, high and critical fail the job)
+        id: audit
         run: npm audit --omit=dev --audit-level=high
       - name: TypeScript compile gate
+        if: ${{ !cancelled() && (success() || steps.audit.outcome == 'failure') }}
         run: npm run build
       - name: CDK synth (no account access; placeholder env, only checks that the templates synthesize)
+        if: ${{ !cancelled() && (success() || steps.audit.outcome == 'failure') }}
         # Two prerequisites for synthesizing without credentials (found on the first real CI run, 2026-11-05):
         #   - the VPC stack's maxAzs asks the availability-zones context provider, which needs credentials, so the
         #     placeholder account's zones are written to cdk.context.json first (gitignored, generated only in this job;
